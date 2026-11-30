@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:offmoney/presentation/providers.dart';
+import 'package:offmoney/presentation/shared/share_target.dart';
 
 import '../support/app_harness.dart';
 import '../support/app_seeds.dart';
@@ -30,7 +31,7 @@ List<String> watchClipboard(WidgetTester tester) {
 }
 
 void main() {
-  testApp('on the phone the month opens the share sheet', (app) async {
+  testApp('on the phone the month offers sharing, not copying', (app) async {
     expect(shareButton, findsOneWidget);
     expect(copyButton, findsNothing);
   });

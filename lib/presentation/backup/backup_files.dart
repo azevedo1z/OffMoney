@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 
 abstract interface class BackupFiles {
   Future<bool> save(String fileName, String content);
@@ -9,25 +8,35 @@ abstract interface class BackupFiles {
   Future<String?> open();
 }
 
-final class PickerBackupFiles implements BackupFiles {
-  const PickerBackupFiles({this.savesByDownload = kIsWeb});
+final class PickerBackupFiles with _PickedBackup implements BackupFiles {
+  const PickerBackupFiles();
 
-  final bool savesByDownload;
+  @override
+  Future<bool> save(String fileName, String content) async =>
+      await _saveWithPicker(fileName, content) != null;
+}
 
-  static const _jsonMimeType = 'application/json';
-  static const int _maxBytes = 20 * 1024 * 1024;
+final class DownloadBackupFiles with _PickedBackup implements BackupFiles {
+  const DownloadBackupFiles();
 
   @override
   Future<bool> save(String fileName, String content) async {
-    final saved = await FilePicker.saveFile(
+    await _saveWithPicker(fileName, content);
+    return true;
+  }
+}
+
+const _jsonMimeType = 'application/json';
+const int _maxBytes = 20 * 1024 * 1024;
+
+Future<Uri?> _saveWithPicker(String fileName, String content) =>
+    FilePicker.saveFile(
       fileName: fileName,
       bytes: utf8.encode(content),
       mimeType: _jsonMimeType,
     );
-    return savesByDownload || saved != null;
-  }
 
-  @override
+mixin _PickedBackup {
   Future<String?> open() async {
     try {
       final files = await FilePicker.pickFiles();

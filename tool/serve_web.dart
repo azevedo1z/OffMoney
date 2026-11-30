@@ -1,19 +1,33 @@
 import 'dart:async';
 import 'dart:io';
 
-const _defaultPort = 8080;
+const defaultPort = 47817;
+const _minPort = 1024;
 const _maxPort = 65535;
 const _defaultRoot = 'build/web';
-const _readMethods = {'GET', 'HEAD'};
+const _get = 'GET';
+const _head = 'HEAD';
+const List<String> _readMethods = [_get, _head];
 
-const contentSecurityPolicy =
+const String contentSecurityPolicy =
     "default-src 'self'; "
     "script-src 'self' 'wasm-unsafe-eval'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; "
     "font-src 'self' data:; "
     "worker-src 'self' blob:; "
-    "connect-src 'self'";
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'none'; "
+    "frame-ancestors 'none'";
+
+const Map<String, String> securityHeaders = {
+  'Content-Security-Policy': contentSecurityPolicy,
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+};
 
 const _contentTypes = {
   'html': 'text/html; charset=utf-8',
@@ -31,10 +45,12 @@ const _contentTypes = {
   'txt': 'text/plain; charset=utf-8',
 };
 
+typedef _Reply = ({int status, Map<String, String> headers, File? body});
+
 Future<void> main(List<String> arguments) async {
-  final port = arguments.isEmpty ? _defaultPort : int.tryParse(arguments.first);
-  if (port == null || port < 0 || port > _maxPort) {
-    _fail('"${arguments.first}" is not a port number (0 to $_maxPort).');
+  final port = parsePort(arguments);
+  if (port == null) {
+    _fail('"${arguments.first}" is not a port from $_minPort to $_maxPort.');
     return;
   }
   final root = Directory(_defaultRoot);
@@ -49,7 +65,13 @@ Future<void> main(List<String> arguments) async {
     _fail('Port $port is unavailable (${error.osError?.message}).');
     return;
   }
-  stdout.writeln('OffMoney: http://localhost:${server.port} (Ctrl+C to stop)');
+  stdout.writeln('OffMoney: http://127.0.0.1:${server.port} (Ctrl+C to stop)');
+}
+
+int? parsePort(List<String> arguments) {
+  if (arguments.isEmpty) return defaultPort;
+  final port = int.tryParse(arguments.first);
+  return port != null && port >= _minPort && port <= _maxPort ? port : null;
 }
 
 void _fail(String problem) {
@@ -59,7 +81,7 @@ void _fail(String problem) {
   exitCode = 1;
 }
 
-Future<HttpServer> serveWeb(Directory root, {int port = _defaultPort}) async {
+Future<HttpServer> serveWeb(Directory root, {int port = defaultPort}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   final site = _Site(root.resolveSymbolicLinksSync(), server.port);
   server.listen(
@@ -71,60 +93,97 @@ Future<HttpServer> serveWeb(Directory root, {int port = _defaultPort}) async {
 void _report(Object error) => stderr.writeln('Request failed: $error');
 
 Future<void> _respond(_Site site, HttpRequest request) async {
-  final (status, file) = _route(site, request);
-  final response = request.response..statusCode = status;
-  response.headers.set('Content-Security-Policy', contentSecurityPolicy);
-  if (status == HttpStatus.methodNotAllowed) {
-    response.headers.set(HttpHeaders.allowHeader, _readMethods.join(', '));
+  final response = request.response;
+  var sendingBody = false;
+  try {
+    final reply = await _route(site, request);
+    response.statusCode = reply.status;
+    securityHeaders.forEach(response.headers.set);
+    reply.headers.forEach(response.headers.set);
+    if (reply.body case final body? when request.method == _get) {
+      sendingBody = true;
+      await response.addStream(body.openRead());
+    }
+  } on Object catch (error) {
+    _report(error);
+    if (!sendingBody) response.statusCode = HttpStatus.internalServerError;
+  } finally {
+    await response.close();
   }
-  if (file != null) {
-    response.headers
-      ..contentType = ContentType.parse(_contentTypeOf(file.path))
-      ..contentLength = file.lengthSync()
-      ..set(HttpHeaders.cacheControlHeader, 'no-cache');
-    if (request.method == 'GET') await response.addStream(file.openRead());
-  }
-  await response.close();
 }
 
-(int, File?) _route(_Site site, HttpRequest request) {
-  if (!site.hosts.contains(request.headers.value(HttpHeaders.hostHeader))) {
-    return (HttpStatus.forbidden, null);
+Future<_Reply> _route(_Site site, HttpRequest request) async {
+  if (!site.accepts(request.headers.value(HttpHeaders.hostHeader))) {
+    return _refusal(HttpStatus.forbidden);
   }
   if (!_readMethods.contains(request.method)) {
-    return (HttpStatus.methodNotAllowed, null);
+    return _refusal(
+      HttpStatus.methodNotAllowed,
+      headers: {HttpHeaders.allowHeader: _readMethods.join(', ')},
+    );
   }
   final List<String> segments;
   try {
     segments = request.uri.pathSegments;
   } on FormatException {
-    return (HttpStatus.badRequest, null);
+    return _refusal(HttpStatus.badRequest);
   }
-  final file = site.fileAt(segments);
-  return file == null ? (HttpStatus.notFound, null) : (HttpStatus.ok, file);
+  final found = await site.fileAt(segments);
+  if (found == null) return _refusal(HttpStatus.notFound);
+  final (file, stat) = found;
+  final lastModified = {
+    HttpHeaders.lastModifiedHeader: HttpDate.format(stat.modified),
+  };
+  if (_unchangedSince(request.headers.ifModifiedSince, stat.modified)) {
+    return (
+      status: HttpStatus.notModified,
+      headers: lastModified,
+      body: null,
+    );
+  }
+  return (
+    status: HttpStatus.ok,
+    headers: {
+      ...lastModified,
+      HttpHeaders.contentTypeHeader: _contentTypeOf(file.path),
+      HttpHeaders.contentLengthHeader: '${stat.size}',
+      HttpHeaders.cacheControlHeader: 'no-cache',
+    },
+    body: file,
+  );
 }
+
+_Reply _refusal(int status, {Map<String, String> headers = const {}}) =>
+    (status: status, headers: headers, body: null);
+
+bool _unchangedSince(DateTime? since, DateTime modified) =>
+    since != null &&
+    modified.millisecondsSinceEpoch ~/ Duration.millisecondsPerSecond <=
+        since.millisecondsSinceEpoch ~/ Duration.millisecondsPerSecond;
 
 String _contentTypeOf(String path) =>
     _contentTypes[path.split('.').last.toLowerCase()] ??
     'application/octet-stream';
 
 final class _Site {
-  _Site(this.root, int port) : hosts = {'localhost:$port', '127.0.0.1:$port'};
+  _Site(this.root, int port) : _host = '127.0.0.1:$port';
 
   final String root;
-  final Set<String> hosts;
+  final String _host;
 
-  File? fileAt(List<String> segments) {
+  bool accepts(String? host) => host == _host;
+
+  Future<(File, FileStat)?> fileAt(List<String> segments) async {
     final relative = segments.where((segment) => segment.isNotEmpty).join('/');
     final candidate = File(
       '$root/${relative.isEmpty ? 'index.html' : relative}',
     );
     try {
-      if (!candidate.existsSync()) return null;
-      final resolved = candidate.resolveSymbolicLinksSync();
-      return resolved.startsWith('$root${Platform.pathSeparator}')
-          ? File(resolved)
-          : null;
+      final resolved = await candidate.resolveSymbolicLinks();
+      if (!resolved.startsWith('$root${Platform.pathSeparator}')) return null;
+      final file = File(resolved);
+      final stat = file.statSync();
+      return stat.type == FileSystemEntityType.file ? (file, stat) : null;
     } on FileSystemException {
       return null;
     }

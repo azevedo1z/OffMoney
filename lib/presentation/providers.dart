@@ -13,13 +13,12 @@ import 'package:offmoney/domain/expense_order.dart';
 import 'package:offmoney/domain/month.dart';
 import 'package:offmoney/domain/payment_card.dart';
 import 'package:offmoney/presentation/backup/backup_files.dart';
+import 'package:offmoney/presentation/shared/share_target.dart';
 import 'package:offmoney/presentation/theme/theme_preference.dart';
 
 final Provider<Clock> clockProvider = Provider((ref) => systemClock);
 
 final Provider<bool> readOnlyProvider = Provider((ref) => false);
-
-enum ShareTarget { shareSheet, clipboard }
 
 final Provider<ShareTarget> shareTargetProvider = Provider(
   (ref) => kIsWeb ? ShareTarget.clipboard : ShareTarget.shareSheet,
@@ -131,7 +130,7 @@ final Provider<ExportBackup> exportBackupProvider = Provider(
 );
 
 final Provider<BackupFiles> backupFilesProvider = Provider(
-  (ref) => const PickerBackupFiles(),
+  (ref) => kIsWeb ? const DownloadBackupFiles() : const PickerBackupFiles(),
 );
 
 final Provider<ImportBackup> importBackupProvider = Provider(

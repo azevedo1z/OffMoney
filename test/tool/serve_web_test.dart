@@ -5,11 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/serve_web.dart';
 
-typedef Reply = ({
-  int status,
-  HttpHeaders headers,
-  String body,
-});
+typedef Reply = ({int status, HttpHeaders headers, String body});
 
 Future<HttpServer> startServer() async {
   final outside = await Directory.systemTemp.createTemp('serve_web');
@@ -30,6 +26,7 @@ Future<Reply> send(
   String path, {
   String method = 'GET',
   String? host,
+  DateTime? ifModifiedSince,
 }) async {
   final client = HttpClient();
   try {
@@ -38,6 +35,7 @@ Future<Reply> send(
       Uri.parse('http://127.0.0.1:${server.port}$path'),
     );
     if (host != null) request.headers.host = host;
+    request.headers.ifModifiedSince = ifModifiedSince;
     final response = await request.close();
     return (
       status: response.statusCode,
@@ -50,6 +48,22 @@ Future<Reply> send(
 }
 
 void main() {
+  group('the port', () {
+    for (final (arguments, port) in [
+      (<String>[], defaultPort),
+      (['50000'], 50000),
+      (['1024'], 1024),
+      (['65535'], 65535),
+      (['80'], null),
+      (['65536'], null),
+      (['80a'], null),
+    ]) {
+      test('$arguments gives $port', () {
+        expect(parsePort(arguments), port);
+      });
+    }
+  });
+
   test('listens only on this computer', () async {
     final server = await startServer();
 
@@ -78,17 +92,38 @@ void main() {
     expect(reply.headers.contentType?.mimeType, 'application/octet-stream');
   });
 
-  test('every reply forbids loading anything from other sites', () async {
-    final reply = await send(await startServer(), '/');
+  test('every reply carries the security headers', () async {
+    final server = await startServer();
 
-    expect(
-      reply.headers.value('content-security-policy'),
-      contentSecurityPolicy,
+    for (final path in ['/', '/missing.js']) {
+      final reply = await send(server, path);
+      securityHeaders.forEach((name, value) {
+        expect(reply.headers.value(name), value, reason: '$path $name');
+      });
+    }
+  });
+
+  test('a file unchanged since the last load is not sent again', () async {
+    final server = await startServer();
+    final first = await send(server, '/');
+    final lastModified = HttpDate.parse(
+      first.headers.value(HttpHeaders.lastModifiedHeader)!,
     );
+
+    final again = await send(server, '/', ifModifiedSince: lastModified);
+
+    expect(again.status, HttpStatus.notModified);
+    expect(again.body, isEmpty);
   });
 
   test('a missing file is not found', () async {
     final reply = await send(await startServer(), '/missing.js');
+
+    expect(reply.status, HttpStatus.notFound);
+  });
+
+  test('a folder is not found', () async {
+    final reply = await send(await startServer(), '/assets');
 
     expect(reply.status, HttpStatus.notFound);
   });
@@ -119,13 +154,17 @@ void main() {
     expect(next.status, HttpStatus.ok);
   });
 
-  test('a request addressed to another site is forbidden', () async {
-    final server = await startServer();
+  group('only the 127.0.0.1 address is answered', () {
+    for (final host in ['localhost', 'evil.example']) {
+      test(host, () async {
+        final server = await startServer();
 
-    final reply = await send(server, '/', host: 'evil.example');
+        final reply = await send(server, '/', host: '$host:${server.port}');
 
-    expect(reply.status, HttpStatus.forbidden);
-    expect(reply.body, isEmpty);
+        expect(reply.status, HttpStatus.forbidden);
+        expect(reply.body, isEmpty);
+      });
+    }
   });
 
   test('only reading is allowed', () async {

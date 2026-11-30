@@ -4,6 +4,6 @@
 _flutter.loader.load({
   config: {
     canvasKitBaseUrl: "canvaskit/",
-    fontFallbackBaseUrl: "assets/fonts/",
+    fontFallbackBaseUrl: "fallback-fonts/",
   },
 });
