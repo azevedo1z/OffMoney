@@ -8,6 +8,7 @@ const _defaultRoot = 'build/web';
 const _get = 'GET';
 const _head = 'HEAD';
 const List<String> _readMethods = [_get, _head];
+const _fallbackFonts = 'fallback-fonts';
 
 const String contentSecurityPolicy =
     "default-src 'self'; "
@@ -129,7 +130,7 @@ Future<_Reply> _route(_Site site, HttpRequest request) async {
     return _refusal(HttpStatus.badRequest);
   }
   final found = await site.fileAt(segments);
-  if (found == null) return _refusal(HttpStatus.notFound);
+  if (found == null) return _missing(segments);
   final (file, stat) = found;
   final lastModified = {
     HttpHeaders.lastModifiedHeader: HttpDate.format(stat.modified),
@@ -152,6 +153,18 @@ Future<_Reply> _route(_Site site, HttpRequest request) async {
     body: file,
   );
 }
+
+_Reply _missing(List<String> segments) => segments.firstOrNull == _fallbackFonts
+    ? (
+        status: HttpStatus.ok,
+        headers: {
+          HttpHeaders.contentTypeHeader: 'font/woff2',
+          HttpHeaders.contentLengthHeader: '0',
+          HttpHeaders.cacheControlHeader: 'no-cache',
+        },
+        body: null,
+      )
+    : _refusal(HttpStatus.notFound);
 
 _Reply _refusal(int status, {Map<String, String> headers = const {}}) =>
     (status: status, headers: headers, body: null);

@@ -122,6 +122,17 @@ void main() {
     expect(reply.status, HttpStatus.notFound);
   });
 
+  test('a fallback font the app does not ship is answered empty', () async {
+    final reply = await send(
+      await startServer(),
+      '/fallback-fonts/notosansjp/v53/missing.woff2',
+    );
+
+    expect(reply.status, HttpStatus.ok);
+    expect(reply.headers.contentLength, 0);
+    expect(reply.body, isEmpty);
+  });
+
   test('a folder is not found', () async {
     final reply = await send(await startServer(), '/assets');
 
