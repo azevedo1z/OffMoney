@@ -36,11 +36,19 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    - assets/fonts/Roboto-OFL.txt
   fonts:
     - family: BarlowCondensed
       fonts:
         - asset: assets/fonts/BarlowCondensed-Black.ttf
           weight: 900
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
 
 flutter_launcher_icons:
   android: true
@@ -49,3 +57,8 @@ flutter_launcher_icons:
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: assets/icon/offmoney-icon.png
   adaptive_icon_foreground_inset: 10
+  web:
+    generate: true
+    image_path: assets/icon/offmoney-icon.png
+    background_color: "#FFFFFF"
+    theme_color: "#D52822"

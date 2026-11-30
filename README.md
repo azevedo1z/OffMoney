@@ -35,6 +35,7 @@
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [Building a release](#building-a-release)
+- [Viewing on a computer](#viewing-on-a-computer)
 - [Releases](#releases)
 - [Data and backup](#data-and-backup)
 - [Architecture](#architecture)
@@ -130,6 +131,25 @@ On Google Play, the app uses Play App Signing: Google signs what users download,
 
 > [!WARNING]
 > Keep a copy of the keystore and of `key.properties`. APKs installed outside Play are signed with this key directly: without it they cannot be updated, and reinstalling erases the app's data. Export a backup from the app before any reinstall.
+
+## Viewing on a computer
+
+The same app runs in a browser on your own computer, served only to that computer (`localhost`). Nothing is hosted or uploaded: the data comes from a backup file you pick and stays in that browser's storage.
+
+```bash
+flutter build web --dart-define=OFFMONEY_READ_ONLY=true --no-web-resources-cdn
+dart run tool/serve_web.dart        # http://localhost:8080 (a port can be passed)
+```
+
+Then open the address, choose "Importar backup" and pick a backup exported from the phone. To refresh, import a newer one. With `OFFMONEY_READ_ONLY=true` the app only shows the data: adding, editing, closing the month and managing cards are hidden, while backup, search, history, share and theme stay. Build without the flag to edit on the computer too; an import always replaces everything, so export from the device you last edited on before importing on the other.
+
+The rendering engine, the fonts and the database all come from the local server, and the server tells the browser to block anything from other sites, so the page makes no request to the internet. Characters the bundled fonts lack, such as an emoji in an expense name, show as an empty box. Share copies the month summary to the clipboard instead of opening a share sheet.
+
+Each browser keeps its own copy per address, so start the server on the same port every time: another port opens an empty app. Clearing the site data erases the copy. The database runs on SQLite compiled to WebAssembly: `web/sqlite3.wasm` comes from the [sqlite3.dart release](https://github.com/simolus3/sqlite3.dart/releases) matching the locked `sqlite3` package (a test fails when they differ), and `web/drift_worker.js` is compiled from `web/drift_worker.dart` (CI fails when it is stale). After upgrading `drift` or `sqlite3`, replace both:
+
+```bash
+dart compile js -O4 --no-source-maps web/drift_worker.dart -o web/drift_worker.js
+```
 
 ## Releases
 
