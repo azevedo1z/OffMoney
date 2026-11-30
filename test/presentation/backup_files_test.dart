@@ -42,9 +42,10 @@ final class FakePickedFile extends PlatformFile {
 }
 
 final class FakeFilePicker extends FilePickerPlatform {
-  FakeFilePicker(this.picked);
+  FakeFilePicker(this.picked, {this.savedTo});
 
   final List<PlatformFile> picked;
+  final Uri? savedTo;
   int clears = 0;
 
   @override
@@ -66,12 +67,25 @@ final class FakeFilePicker extends FilePickerPlatform {
   Future<void> clearTemporaryFiles() async {
     clears++;
   }
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    void Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => savedTo;
 }
 
-FakeFilePicker usePicker(List<PlatformFile> picked) {
+FakeFilePicker usePicker(List<PlatformFile> picked, {Uri? savedTo}) {
   final original = FilePickerPlatform.instance;
   addTearDown(() => FilePickerPlatform.instance = original);
-  final picker = FakeFilePicker(picked);
+  final picker = FakeFilePicker(picked, savedTo: savedTo);
   FilePickerPlatform.instance = picker;
   return picker;
 }
@@ -108,5 +122,26 @@ void main() {
     usePicker([]);
 
     expect(await files.open(), isNull);
+  });
+
+  group('save', () {
+    test('is done when a file is chosen', () async {
+      usePicker([], savedTo: Uri.file('/storage/offmoney-backup.json'));
+
+      expect(await files.save('offmoney-backup.json', '{}'), isTrue);
+    });
+
+    test('is not done when the choice is canceled', () async {
+      usePicker([]);
+
+      expect(await files.save('offmoney-backup.json', '{}'), isFalse);
+    });
+
+    test('is done once a browser download starts', () async {
+      usePicker([]);
+      const browser = DownloadBackupFiles();
+
+      expect(await browser.save('offmoney-backup.json', '{}'), isTrue);
+    });
   });
 }

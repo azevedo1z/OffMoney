@@ -22,6 +22,7 @@ dependencies:
 
 dev_dependencies:
   build_runner: ^2.15.1
+  crypto: ^3.0.8
   drift_dev: ^2.34.0
   flutter_launcher_icons: ^0.14.4
   flutter_test:
@@ -36,6 +37,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    - assets/fonts/Roboto-OFL.txt
+    - assets/fonts/NotoSansSymbols-OFL.txt
+    - assets/fonts/NotoColorEmoji-OFL.txt
   fonts:
     - family: BarlowCondensed
       fonts:
@@ -49,3 +53,8 @@ flutter_launcher_icons:
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: assets/icon/offmoney-icon.png
   adaptive_icon_foreground_inset: 10
+  web:
+    generate: true
+    image_path: assets/icon/offmoney-icon.png
+    background_color: "#FFFFFF"
+    theme_color: "#D52822"

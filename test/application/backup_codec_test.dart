@@ -412,6 +412,15 @@ void main() {
             BackupProblem.invalidChangeLog,
             (backup) => _changes(backup).single['monthId'] = 99,
           ),
+          'a change of an item id above the limit': (
+            BackupProblem.invalidChangeLog,
+            (backup) => _changes(backup).single['entityId'] = 0x80000000,
+          ),
+          'an installment count beyond what a browser can hold exactly': (
+            BackupProblem.invalidStructure,
+            (backup) =>
+                _expenses(backup, 1)[0]['totalInstallments'] = 9007199254740992,
+          ),
         };
 
     for (final MapEntry(key: description, value: (problem, corrupt))

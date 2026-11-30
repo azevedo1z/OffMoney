@@ -164,10 +164,15 @@ abstract final class BackupCodec {
       return const BackupRejected(BackupProblem.invalidExpenses);
     }
     final monthIds = {for (final month in months) month.id};
-    final orphanChange = changeLog.any(
-      (entry) => entry.monthId != null && !monthIds.contains(entry.monthId),
+    final invalidChange = changeLog.any(
+      (entry) => switch (entry) {
+        ChangeLogEntry(:final monthId?) when !monthIds.contains(monthId) =>
+          true,
+        ChangeLogEntry(:final entityId?) => !_isRecordId(entityId),
+        _ => false,
+      },
     );
-    if (orphanChange) {
+    if (invalidChange) {
       return const BackupRejected(BackupProblem.invalidChangeLog);
     }
     return BackupAccepted(
@@ -214,8 +219,9 @@ abstract final class BackupCodec {
   }
 
   static bool _validIds(List<int> ids) =>
-      ids.toSet().length == ids.length &&
-      ids.every((id) => id >= 1 && id <= _maxRecordId);
+      ids.toSet().length == ids.length && ids.every(_isRecordId);
+
+  static bool _isRecordId(int id) => id >= 1 && id <= _maxRecordId;
 
   static bool _incomeAccepted(Money? income) =>
       income == null || IncomeRules.accepts(income);
@@ -353,16 +359,21 @@ final class _Fields {
 
   final Map<String, Object?> _map;
 
+  static const _maxSafeInteger = 9007199254740991;
+
   T required<T>(String key) => switch (_map[key]) {
-    final T value => value,
+    final T value when _isSafe(value) => value,
     _ => throw FormatException('Missing or invalid field', key),
   };
 
   T? optional<T>(String key) => switch (_map[key]) {
     null => null,
-    final T value => value,
+    final T value when _isSafe(value) => value,
     _ => throw FormatException('Invalid field', key),
   };
 
   List<Object?> list(String key) => required<List<Object?>>(key);
+
+  static bool _isSafe(Object? value) =>
+      value is! num || (value.isFinite && value.abs() <= _maxSafeInteger);
 }

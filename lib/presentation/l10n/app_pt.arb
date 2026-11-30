@@ -29,6 +29,8 @@
   "negativeBalance": "Saldo negativo",
   "history": "Histórico",
   "share": "Compartilhar",
+  "copySummary": "Copiar resumo",
+  "summaryCopied": "Resumo copiado",
   "exportBackup": "Exportar backup",
   "importBackup": "Importar backup",
   "theme": "Tema",

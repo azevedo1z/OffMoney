@@ -9,38 +9,38 @@ import 'package:offmoney/presentation/close_month/close_month_screen.dart';
 import 'package:offmoney/presentation/expense_form/expense_form_screen.dart';
 import 'package:offmoney/presentation/history/history_screen.dart';
 import 'package:offmoney/presentation/l10n/generated/app_localizations.dart';
-import 'package:offmoney/presentation/month/add_expense_button.dart';
 import 'package:offmoney/presentation/month/income_dialog.dart';
 import 'package:offmoney/presentation/providers.dart';
 import 'package:offmoney/presentation/shared/failure.dart';
+import 'package:offmoney/presentation/shared/month_loader.dart';
 import 'package:offmoney/presentation/shared/month_scaffold.dart';
 import 'package:offmoney/presentation/shared/reference_picker.dart';
-import 'package:offmoney/presentation/shared/share_text.dart';
+import 'package:offmoney/presentation/shared/share_month_button.dart';
 import 'package:offmoney/presentation/theme/theme_picker.dart';
-import 'package:share_plus/share_plus.dart';
 
 class MonthScreen extends ConsumerWidget {
   const MonthScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      switch ((ref.watch(openMonthProvider), ref.watch(cardsByIdProvider))) {
-        (AsyncData(value: final month), AsyncData(value: final cards)) =>
-          _OpenMonthPage(month: month, cards: cards),
-        (AsyncError(), _) || (_, AsyncError()) => Scaffold(
-          body: Center(child: Text(AppLocalizations.of(context).loadFailed)),
-        ),
-        _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
-      };
+  Widget build(BuildContext context, WidgetRef ref) => MonthLoader(
+    month: ref.watch(openMonthProvider),
+    cards: ref.watch(cardsByIdProvider),
+    builder: (month, cards) => _OpenMonthPage(month: month, cards: cards),
+  );
 }
 
 enum _MenuAction {
-  changeReference,
-  manageCards,
-  exportBackup,
-  importBackup,
-  theme,
-  about,
+  changeReference(edits: true),
+  manageCards(edits: true),
+  exportBackup(edits: false),
+  importBackup(edits: false),
+  theme(edits: false),
+  about(edits: false)
+  ;
+
+  const _MenuAction({required this.edits});
+
+  final bool edits;
 }
 
 class _OpenMonthPage extends ConsumerWidget {
@@ -52,23 +52,12 @@ class _OpenMonthPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final editable = !ref.watch(readOnlyProvider);
     return MonthScaffold(
       key: ValueKey(month.id),
       month: month,
       cards: cards,
-      orders: ref.watch(expenseOrdersProvider),
-      onOrder: (order) =>
-          ref.read(expenseOrdersProvider.notifier).choose(order),
-      onEditIncome: () => editIncome(context, current: month.income),
-      onAdd: (category) => openExpenseForm(context, category),
-      onEdit: (entry) =>
-          openExpenseForm(context, entry.expense.category, entry: entry),
-      onClose: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const CloseMonthScreen()),
-      ),
-      floatingActionButton: AddExpenseButton(
-        onPick: (category) => openExpenseForm(context, category),
-      ),
+      editing: editable ? _editing(context) : null,
       actions: [
         IconButton(
           tooltip: l10n.history,
@@ -77,13 +66,7 @@ class _OpenMonthPage extends ConsumerWidget {
           ),
           icon: const Icon(Icons.history_rounded),
         ),
-        IconButton(
-          tooltip: l10n.share,
-          onPressed: () => SharePlus.instance.share(
-            ShareParams(text: shareText(month, cards, l10n)),
-          ),
-          icon: const Icon(Icons.ios_share_rounded),
-        ),
+        ShareMonthButton(month: month, cards: cards),
         PopupMenuButton<_MenuAction>(
           icon: const Icon(Icons.more_horiz_rounded),
           onSelected: (action) => switch (action) {
@@ -101,74 +84,68 @@ class _OpenMonthPage extends ConsumerWidget {
             ),
           },
           itemBuilder: (_) => [
-            PopupMenuItem(
-              value: _MenuAction.changeReference,
-              child: Text(l10n.changeReference),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.manageCards,
-              child: Text(l10n.manageCards),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.exportBackup,
-              child: Text(l10n.exportBackup),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.importBackup,
-              child: Text(l10n.importBackup),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.theme,
-              child: Text(l10n.theme),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.about,
-              child: Text(l10n.about),
-            ),
+            for (final action in _MenuAction.values)
+              if (editable || !action.edits)
+                PopupMenuItem(value: action, child: Text(_label(action, l10n))),
           ],
         ),
       ],
     );
   }
 
+  MonthEditing _editing(BuildContext context) => MonthEditing(
+    onEditIncome: () => editIncome(context, current: month.income),
+    onAdd: (category) => openExpenseForm(context, category),
+    onEdit: (entry) =>
+        openExpenseForm(context, entry.expense.category, entry: entry),
+    onClose: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const CloseMonthScreen()),
+    ),
+  );
+
+  String _label(_MenuAction action, AppLocalizations l10n) => switch (action) {
+    _MenuAction.changeReference => l10n.changeReference,
+    _MenuAction.manageCards => l10n.manageCards,
+    _MenuAction.exportBackup => l10n.exportBackup,
+    _MenuAction.importBackup => l10n.importBackup,
+    _MenuAction.theme => l10n.theme,
+    _MenuAction.about => l10n.about,
+  };
+
   Future<void> _pickTheme(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final failed = AppLocalizations.of(context).actionFailed;
     final themeMode = ref.read(themeModeProvider.notifier);
     final picked = await pickThemeMode(
       context,
       initial: ref.read(themeModeProvider),
     );
     if (picked == null) return;
-    try {
-      await themeMode.select(picked);
-    } on Exception catch (error, stack) {
-      reportFailure(messenger, l10n.actionFailed, error, stack);
-    }
+    await guarded(messenger, failed, () => themeMode.select(picked));
   }
 
   Future<void> _changeReference(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final changeReference = ref.read(changeOpenReferenceProvider);
-    try {
-      final window = await changeReference.window();
-      if (!context.mounted) return;
-      final picked = await pickReference(
-        context,
-        title: l10n.changeReference,
-        confirmLabel: l10n.save,
-        initial: month.reference,
-        window: window,
-      );
-      if (picked == null || picked == month.reference) return;
-      await changeReference(picked);
-    } on InvalidReferenceException {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.referenceUnavailable)),
-      );
-    } on Exception catch (error, stack) {
-      reportFailure(messenger, l10n.actionFailed, error, stack);
-    }
+    await guarded(messenger, l10n.actionFailed, () async {
+      try {
+        final window = await changeReference.window();
+        if (!context.mounted) return;
+        final picked = await pickReference(
+          context,
+          title: l10n.changeReference,
+          confirmLabel: l10n.save,
+          initial: month.reference,
+          window: window,
+        );
+        if (picked == null || picked == month.reference) return;
+        await changeReference(picked);
+      } on InvalidReferenceException {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.referenceUnavailable)),
+        );
+      }
+    });
   }
 }

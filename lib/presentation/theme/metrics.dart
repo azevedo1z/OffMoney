@@ -8,4 +8,5 @@ abstract final class Metrics {
   static const double buttonHeight = 48;
   static const double rowHeight = 48;
   static const double floatingButtonClearance = 96;
+  static const double maxContentWidth = 720;
 }

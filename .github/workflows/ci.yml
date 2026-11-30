@@ -23,8 +23,13 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: flutter precache --web
       - run: dart run build_runner build
       - run: flutter gen-l10n
+      - name: Check that web/drift_worker.js matches its source
+        run: |
+          dart compile js -O4 --no-source-maps web/drift_worker.dart -o web/drift_worker.js
+          git diff --exit-code web/drift_worker.js
       - run: flutter analyze
       - run: flutter test --coverage
         env:

@@ -35,6 +35,7 @@
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [Building a release](#building-a-release)
+- [Viewing on a computer](#viewing-on-a-computer)
 - [Releases](#releases)
 - [Data and backup](#data-and-backup)
 - [Architecture](#architecture)
@@ -130,6 +131,27 @@ On Google Play, the app uses Play App Signing: Google signs what users download,
 
 > [!WARNING]
 > Keep a copy of the keystore and of `key.properties`. APKs installed outside Play are signed with this key directly: without it they cannot be updated, and reinstalling erases the app's data. Export a backup from the app before any reinstall.
+
+## Viewing on a computer
+
+The same app runs in a browser on your own computer, served only to that computer. Nothing is hosted or uploaded: the data comes from a backup file you pick and stays in that browser's storage.
+
+```bash
+flutter build web --dart-define=OFFMONEY_READ_ONLY=true --no-web-resources-cdn
+dart run tool/serve_web.dart        # http://127.0.0.1:47817
+```
+
+Then open the address, choose "Importar backup" and pick a backup exported from the phone. To refresh, import a newer one. With `OFFMONEY_READ_ONLY=true` the app only shows the data: adding, editing, closing the month and managing cards are hidden, and the repositories refuse every change except the backup import. Build without the flag to edit on the computer too; an import always replaces everything, so export from the device you last edited on before importing on the other.
+
+The browser keeps its copy per address, so always use the one the server prints. The server answers only at `127.0.0.1` (never `localhost`, which can also reach other programs) on a fixed, uncommon port, because any page served at the same address and port could read that copy. Another port can be passed (1024 to 65535), but it opens an empty copy. Clearing the site data erases the copy.
+
+The page makes no request to the internet. The rendering engine, the database and the fonts the engine would otherwise download from Google (Roboto, Noto Sans Symbols and Noto Color Emoji, in `web/fallback-fonts/`) all come from the local server, and the server and `web/index.html` send a Content-Security-Policy that blocks other sites. A character none of these fonts covers shows as an empty box; the server answers the engine's request for the missing font with an empty file, so the browser asks only once. Share copies the month summary to the clipboard instead of opening a share sheet.
+
+The database runs on SQLite compiled to WebAssembly: `web/sqlite3.wasm` comes from the [sqlite3.dart release](https://github.com/simolus3/sqlite3.dart/releases) matching the locked `sqlite3` package, and `web/drift_worker.js` is compiled from `web/drift_worker.dart`. `test/web/web_assets_test.dart` pins the version and the SHA-256 of the committed binaries and checks that every font the engine asks for is served; CI recompiles the worker and fails when it differs. After upgrading `drift` or `sqlite3`, replace both files and update the test:
+
+```bash
+dart compile js -O4 --no-source-maps web/drift_worker.dart -o web/drift_worker.js
+```
 
 ## Releases
 

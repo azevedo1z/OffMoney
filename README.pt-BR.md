@@ -35,6 +35,7 @@
 - [Como funciona](#como-funciona)
 - [Primeiros passos](#primeiros-passos)
 - [Build de release](#build-de-release)
+- [Ver no computador](#ver-no-computador)
 - [Releases](#releases)
 - [Dados e backup](#dados-e-backup)
 - [Arquitetura](#arquitetura)
@@ -128,6 +129,27 @@ No Google Play, o app usa o Play App Signing: o Google assina o que os usuários
 
 > [!WARNING]
 > Guarde uma cópia do keystore e do `key.properties`. APKs instalados fora do Play são assinados diretamente com esta chave: sem ela não é possível atualizá-los, e reinstalar apaga os dados do app. Exporte um backup pelo app antes de qualquer reinstalação.
+
+## Ver no computador
+
+O mesmo app roda no navegador do seu computador, servido só para ele. Nada é hospedado nem enviado: os dados vêm de um arquivo de backup que você escolhe e ficam no armazenamento daquele navegador.
+
+```bash
+flutter build web --dart-define=OFFMONEY_READ_ONLY=true --no-web-resources-cdn
+dart run tool/serve_web.dart        # http://127.0.0.1:47817
+```
+
+Depois abra o endereço, escolha "Importar backup" e selecione um backup exportado do celular. Para atualizar, importe um mais novo. Com `OFFMONEY_READ_ONLY=true` o app só mostra os dados: adicionar, editar, fechar o mês e gerenciar cartões ficam ocultos, e os repositórios recusam qualquer alteração exceto a importação de backup. Gere sem a flag para editar também no computador; a importação sempre substitui tudo, então exporte do aparelho em que editou por último antes de importar no outro.
+
+O navegador guarda a cópia por endereço, então use sempre o que o servidor imprime. O servidor só responde em `127.0.0.1` (nunca `localhost`, que também pode chegar a outros programas) numa porta fixa e incomum, porque qualquer página servida no mesmo endereço e porta poderia ler essa cópia. Dá para passar outra porta (1024 a 65535), mas ela abre uma cópia vazia. Limpar os dados do site apaga a cópia.
+
+A página não faz nenhuma requisição à internet. O motor de renderização, o banco e as fontes que o motor baixaria do Google (Roboto, Noto Sans Symbols e Noto Color Emoji, em `web/fallback-fonts/`) vêm todos do servidor local, e o servidor e o `web/index.html` enviam uma Content-Security-Policy que bloqueia outros sites. Um caractere que nenhuma dessas fontes cobre aparece como uma caixa vazia; o servidor responde ao pedido do motor pela fonte que falta com um arquivo vazio, então o navegador pede só uma vez. Compartilhar copia o resumo do mês para a área de transferência em vez de abrir a folha de compartilhamento.
+
+O banco usa SQLite compilado para WebAssembly: `web/sqlite3.wasm` vem do [release do sqlite3.dart](https://github.com/simolus3/sqlite3.dart/releases) da versão travada do pacote `sqlite3`, e `web/drift_worker.js` é compilado de `web/drift_worker.dart`. O `test/web/web_assets_test.dart` fixa a versão e o SHA-256 dos binários versionados e confere que toda fonte que o motor pede é servida; a CI recompila o worker e falha quando ele difere. Ao atualizar `drift` ou `sqlite3`, substitua os dois arquivos e atualize o teste:
+
+```bash
+dart compile js -O4 --no-source-maps web/drift_worker.dart -o web/drift_worker.js
+```
 
 ## Releases
 

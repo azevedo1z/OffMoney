@@ -8,22 +8,35 @@ abstract interface class BackupFiles {
   Future<String?> open();
 }
 
-final class PickerBackupFiles implements BackupFiles {
+final class PickerBackupFiles with _PickedBackup implements BackupFiles {
   const PickerBackupFiles();
-
-  static const _jsonMimeType = 'application/json';
-  static const int _maxBytes = 20 * 1024 * 1024;
 
   @override
   Future<bool> save(String fileName, String content) async =>
-      await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: utf8.encode(content),
-        mimeType: _jsonMimeType,
-      ) !=
-      null;
+      await _saveWithPicker(fileName, content) != null;
+}
+
+final class DownloadBackupFiles with _PickedBackup implements BackupFiles {
+  const DownloadBackupFiles();
 
   @override
+  Future<bool> save(String fileName, String content) async {
+    await _saveWithPicker(fileName, content);
+    return true;
+  }
+}
+
+const _jsonMimeType = 'application/json';
+const int _maxBytes = 20 * 1024 * 1024;
+
+Future<Uri?> _saveWithPicker(String fileName, String content) =>
+    FilePicker.saveFile(
+      fileName: fileName,
+      bytes: utf8.encode(content),
+      mimeType: _jsonMimeType,
+    );
+
+mixin _PickedBackup {
   Future<String?> open() async {
     try {
       final files = await FilePicker.pickFiles();
