@@ -23,6 +23,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: flutter precache --web
       - run: dart run build_runner build
       - run: flutter gen-l10n
       - name: Check that web/drift_worker.js matches its source

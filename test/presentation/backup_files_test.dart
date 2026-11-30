@@ -139,7 +139,7 @@ void main() {
 
     test('is done once a browser download starts', () async {
       usePicker([]);
-      const browser = PickerBackupFiles(savesByDownload: true);
+      const browser = DownloadBackupFiles();
 
       expect(await browser.save('offmoney-backup.json', '{}'), isTrue);
     });

@@ -11,3 +11,15 @@ void reportFailure(
   );
   messenger.showSnackBar(SnackBar(content: Text(message)));
 }
+
+Future<void> guarded(
+  ScaffoldMessengerState messenger,
+  String failureMessage,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+  } on Exception catch (error, stack) {
+    reportFailure(messenger, failureMessage, error, stack);
+  }
+}

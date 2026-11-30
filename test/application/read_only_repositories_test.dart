@@ -1,9 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:offmoney/application/card_repository.dart';
 import 'package:offmoney/application/month_actions.dart';
+import 'package:offmoney/application/month_repository.dart';
 import 'package:offmoney/application/read_only_repositories.dart';
 import 'package:offmoney/domain/card_color.dart';
+import 'package:offmoney/domain/expense.dart';
 import 'package:offmoney/domain/reference_month.dart';
 
+import '../support/app_harness.dart';
+import '../support/app_seeds.dart';
 import '../support/builders.dart';
 import '../support/memory_repository.dart';
 import '../support/snapshot_description.dart';
@@ -14,12 +19,15 @@ typedef Guarded = ({
   ReadOnlyCardRepository cards,
 });
 
-Future<Guarded> guardedData() async {
+typedef Read =
+    Future<Object?> Function(MonthRepository months, CardRepository cards);
+
+Future<Guarded> guardedData(List<Seed> seeds) async {
   final memory = await MemoryRepository.open();
   addTearDown(memory.close);
-  await memory.repository.setIncome(brl('1.000,00'));
-  await memory.repository.addExpense(fixed('Condomínio', '750,00'));
-  await memory.cards.addCard(name: 'Roxo', color: CardColor(0x8A05BE));
+  for (final seed in seeds) {
+    await seed(memory);
+  }
   return (
     memory: memory,
     months: ReadOnlyMonthRepository(memory.repository),
@@ -46,7 +54,7 @@ void main() {
     };
     for (final MapEntry(key: change, value: write) in writes.entries) {
       test(change, () async {
-        final guarded = await guardedData();
+        final guarded = await guardedData([seedRent, seedCards]);
         final before = await guarded.memory.repository.snapshot();
 
         await expectLater(write(guarded), throwsA(isA<ReadOnlyException>()));
@@ -62,19 +70,44 @@ void main() {
     }
   });
 
-  test('reading shows the stored data', () async {
-    final guarded = await guardedData();
+  group('every read shows what is stored', () {
+    final reads = <String, Read>{
+      'open month': (months, _) async => (await months.openMonth()).reference,
+      'open month stream': (months, _) async =>
+          (await months.watchOpenMonth().first).reference,
+      'month by id': (months, _) async =>
+          (await months.watchMonth(1).first).reference,
+      'closed months': (months, _) async => [
+        for (final month in await months.watchClosedMonths().first)
+          month.reference,
+      ],
+      'latest closed reference': (months, _) => months.latestClosedReference(),
+      'used names': (months, _) => months.usedNames(ExpenseCategory.fixed),
+      'backup snapshot': (months, _) async =>
+          describeMonths(await months.snapshot()),
+      'cards': (_, cards) async => [
+        for (final card in await cards.cards()) card.name,
+      ],
+      'cards stream': (_, cards) async => [
+        for (final card in await cards.watchCards().first) card.name,
+      ],
+    };
+    for (final MapEntry(key: read, value: readOf) in reads.entries) {
+      test(read, () async {
+        final guarded = await guardedData([seedRent, seedCards, closeNovember]);
 
-    final month = await guarded.months.openMonth();
-    final cards = await guarded.cards.cards();
+        final shown = await readOf(guarded.months, guarded.cards);
 
-    expect(month.income, brl('1.000,00'));
-    expect(month.entries.single.expense.name, 'Condomínio');
-    expect(cards.single.name, 'Roxo');
+        expect(
+          shown,
+          await readOf(guarded.memory.repository, guarded.memory.cards),
+        );
+      });
+    }
   });
 
   test('importing a backup replaces the data', () async {
-    final guarded = await guardedData();
+    final guarded = await guardedData([seedRent]);
     final backup = await guarded.memory.repository.snapshot();
     await guarded.memory.repository.addExpense(fixed('Luz', '90,00'));
 
@@ -82,5 +115,17 @@ void main() {
 
     final month = await guarded.months.openMonth();
     expect(month.entries.map((entry) => entry.expense.name), ['Condomínio']);
+  });
+
+  test('the first empty month can still be created', () async {
+    final guarded = await guardedData([]);
+    await guarded.memory.database.delete(guarded.memory.database.months).go();
+
+    await guarded.months.ensureOpenMonth(ReferenceMonth(2026, 11));
+
+    expect(
+      (await guarded.months.openMonth()).reference,
+      ReferenceMonth(2026, 11),
+    );
   });
 }

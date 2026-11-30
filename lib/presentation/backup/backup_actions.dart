@@ -12,16 +12,12 @@ Future<void> exportBackup(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final export = ref.read(exportBackupProvider);
-  try {
-    final saved = await ref
-        .read(backupFilesProvider)
-        .save(export.fileName(), await export());
-    if (saved) {
+  final files = ref.read(backupFilesProvider);
+  await guarded(messenger, l10n.backupSaveFailed, () async {
+    if (await files.save(export.fileName(), await export())) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.backupSaved)));
     }
-  } on Exception catch (error, stack) {
-    reportFailure(messenger, l10n.backupSaveFailed, error, stack);
-  }
+  });
 }
 
 Future<void> importBackup(BuildContext context, WidgetRef ref) async {
@@ -45,12 +41,10 @@ Future<void> importBackup(BuildContext context, WidgetRef ref) async {
       if (!context.mounted || !await _confirmReplace(context, snapshot)) {
         return;
       }
-      try {
+      await guarded(messenger, l10n.importFailed, () async {
         await import.apply(snapshot);
         messenger.showSnackBar(SnackBar(content: Text(l10n.importDone)));
-      } on Exception catch (error, stack) {
-        reportFailure(messenger, l10n.importFailed, error, stack);
-      }
+      });
   }
 }
 

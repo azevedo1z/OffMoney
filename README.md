@@ -134,18 +134,20 @@ On Google Play, the app uses Play App Signing: Google signs what users download,
 
 ## Viewing on a computer
 
-The same app runs in a browser on your own computer, served only to that computer (`localhost`). Nothing is hosted or uploaded: the data comes from a backup file you pick and stays in that browser's storage.
+The same app runs in a browser on your own computer, served only to that computer. Nothing is hosted or uploaded: the data comes from a backup file you pick and stays in that browser's storage.
 
 ```bash
 flutter build web --dart-define=OFFMONEY_READ_ONLY=true --no-web-resources-cdn
-dart run tool/serve_web.dart        # http://localhost:8080 (a port can be passed)
+dart run tool/serve_web.dart        # http://127.0.0.1:47817
 ```
 
-Then open the address, choose "Importar backup" and pick a backup exported from the phone. To refresh, import a newer one. With `OFFMONEY_READ_ONLY=true` the app only shows the data: adding, editing, closing the month and managing cards are hidden, while backup, search, history, share and theme stay. Build without the flag to edit on the computer too; an import always replaces everything, so export from the device you last edited on before importing on the other.
+Then open the address, choose "Importar backup" and pick a backup exported from the phone. To refresh, import a newer one. With `OFFMONEY_READ_ONLY=true` the app only shows the data: adding, editing, closing the month and managing cards are hidden, and the repositories refuse every change except the backup import. Build without the flag to edit on the computer too; an import always replaces everything, so export from the device you last edited on before importing on the other.
 
-The rendering engine, the fonts and the database all come from the local server, and the server tells the browser to block anything from other sites, so the page makes no request to the internet. Characters the bundled fonts lack, such as an emoji in an expense name, show as an empty box. Share copies the month summary to the clipboard instead of opening a share sheet.
+The browser keeps its copy per address, so always use the one the server prints. The server answers only at `127.0.0.1` (never `localhost`, which can also reach other programs) on a fixed, uncommon port, because any page served at the same address and port could read that copy. Another port can be passed (1024 to 65535), but it opens an empty copy. Clearing the site data erases the copy.
 
-Each browser keeps its own copy per address, so start the server on the same port every time: another port opens an empty app. Clearing the site data erases the copy. The database runs on SQLite compiled to WebAssembly: `web/sqlite3.wasm` comes from the [sqlite3.dart release](https://github.com/simolus3/sqlite3.dart/releases) matching the locked `sqlite3` package (a test fails when they differ), and `web/drift_worker.js` is compiled from `web/drift_worker.dart` (CI fails when it is stale). After upgrading `drift` or `sqlite3`, replace both:
+The page makes no request to the internet. The rendering engine, the database and the fonts the engine would otherwise download from Google (Roboto, Noto Sans Symbols and Noto Color Emoji, in `web/fallback-fonts/`) all come from the local server, and the server and `web/index.html` send a Content-Security-Policy that blocks other sites. A character none of these fonts covers shows as an empty box. Share copies the month summary to the clipboard instead of opening a share sheet.
+
+The database runs on SQLite compiled to WebAssembly: `web/sqlite3.wasm` comes from the [sqlite3.dart release](https://github.com/simolus3/sqlite3.dart/releases) matching the locked `sqlite3` package, and `web/drift_worker.js` is compiled from `web/drift_worker.dart`. `test/web/web_assets_test.dart` pins the version and the SHA-256 of the committed binaries and checks that every font the engine asks for is served; CI recompiles the worker and fails when it differs. After upgrading `drift` or `sqlite3`, replace both files and update the test:
 
 ```bash
 dart compile js -O4 --no-source-maps web/drift_worker.dart -o web/drift_worker.js

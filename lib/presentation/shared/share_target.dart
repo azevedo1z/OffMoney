@@ -1,0 +1,1 @@
+enum ShareTarget { shareSheet, clipboard }
