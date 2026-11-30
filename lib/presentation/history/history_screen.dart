@@ -7,9 +7,8 @@ import 'package:offmoney/presentation/providers.dart';
 import 'package:offmoney/presentation/shared/formatters.dart';
 import 'package:offmoney/presentation/shared/grouped_section.dart';
 import 'package:offmoney/presentation/shared/month_scaffold.dart';
-import 'package:offmoney/presentation/shared/share_text.dart';
+import 'package:offmoney/presentation/shared/share_month_button.dart';
 import 'package:offmoney/presentation/theme/metrics.dart';
-import 'package:share_plus/share_plus.dart';
 
 class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key});
@@ -101,15 +100,7 @@ class ClosedMonthScreen extends ConsumerWidget {
           orders: ref.watch(expenseOrdersProvider),
           onOrder: (order) =>
               ref.read(expenseOrdersProvider.notifier).choose(order),
-          actions: [
-            IconButton(
-              tooltip: l10n.share,
-              onPressed: () => SharePlus.instance.share(
-                ShareParams(text: shareText(month, cards, l10n)),
-              ),
-              icon: const Icon(Icons.ios_share_rounded),
-            ),
-          ],
+          actions: [ShareMonthButton(month: month, cards: cards)],
         ),
       (AsyncError(), _) || (_, AsyncError()) => Scaffold(
         appBar: AppBar(),

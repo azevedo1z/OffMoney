@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:offmoney/application/backup/backup_actions.dart';
@@ -15,6 +16,14 @@ import 'package:offmoney/presentation/backup/backup_files.dart';
 import 'package:offmoney/presentation/theme/theme_preference.dart';
 
 final Provider<Clock> clockProvider = Provider((ref) => systemClock);
+
+final Provider<bool> readOnlyProvider = Provider((ref) => false);
+
+enum ShareTarget { shareSheet, clipboard }
+
+final Provider<ShareTarget> shareTargetProvider = Provider(
+  (ref) => kIsWeb ? ShareTarget.clipboard : ShareTarget.shareSheet,
+);
 
 final Provider<MonthRepository> monthRepositoryProvider = Provider(
   (ref) => throw UnimplementedError('Provide the repository at startup'),

@@ -14,7 +14,15 @@ Future<void> main() async {
   runApp(
     await startApp(
       openRepositories: () {
-        final database = OffMoneyDatabase(driftDatabase(name: 'gemify'));
+        final database = OffMoneyDatabase(
+          driftDatabase(
+            name: 'gemify',
+            web: DriftWebOptions(
+              sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+              driftWorker: Uri.parse('drift_worker.js'),
+            ),
+          ),
+        );
         return (
           months: DriftMonthRepository(database, clock: systemClock),
           cards: DriftCardRepository(database, clock: systemClock),
@@ -22,6 +30,7 @@ Future<void> main() async {
       },
       openThemeModeStore: PreferencesThemeModeStore.open,
       clock: systemClock,
+      readOnly: const bool.fromEnvironment('OFFMONEY_READ_ONLY'),
     ),
   );
 }

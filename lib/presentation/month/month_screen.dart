@@ -15,9 +15,8 @@ import 'package:offmoney/presentation/providers.dart';
 import 'package:offmoney/presentation/shared/failure.dart';
 import 'package:offmoney/presentation/shared/month_scaffold.dart';
 import 'package:offmoney/presentation/shared/reference_picker.dart';
-import 'package:offmoney/presentation/shared/share_text.dart';
+import 'package:offmoney/presentation/shared/share_month_button.dart';
 import 'package:offmoney/presentation/theme/theme_picker.dart';
-import 'package:share_plus/share_plus.dart';
 
 class MonthScreen extends ConsumerWidget {
   const MonthScreen({super.key});
@@ -52,6 +51,7 @@ class _OpenMonthPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final editable = !ref.watch(readOnlyProvider);
     return MonthScaffold(
       key: ValueKey(month.id),
       month: month,
@@ -59,16 +59,24 @@ class _OpenMonthPage extends ConsumerWidget {
       orders: ref.watch(expenseOrdersProvider),
       onOrder: (order) =>
           ref.read(expenseOrdersProvider.notifier).choose(order),
-      onEditIncome: () => editIncome(context, current: month.income),
-      onAdd: (category) => openExpenseForm(context, category),
-      onEdit: (entry) =>
-          openExpenseForm(context, entry.expense.category, entry: entry),
-      onClose: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const CloseMonthScreen()),
-      ),
-      floatingActionButton: AddExpenseButton(
-        onPick: (category) => openExpenseForm(context, category),
-      ),
+      onEditIncome: editable
+          ? () => editIncome(context, current: month.income)
+          : null,
+      onAdd: editable ? (category) => openExpenseForm(context, category) : null,
+      onEdit: editable
+          ? (entry) =>
+                openExpenseForm(context, entry.expense.category, entry: entry)
+          : null,
+      onClose: editable
+          ? () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const CloseMonthScreen()),
+            )
+          : null,
+      floatingActionButton: editable
+          ? AddExpenseButton(
+              onPick: (category) => openExpenseForm(context, category),
+            )
+          : null,
       actions: [
         IconButton(
           tooltip: l10n.history,
@@ -77,13 +85,7 @@ class _OpenMonthPage extends ConsumerWidget {
           ),
           icon: const Icon(Icons.history_rounded),
         ),
-        IconButton(
-          tooltip: l10n.share,
-          onPressed: () => SharePlus.instance.share(
-            ShareParams(text: shareText(month, cards, l10n)),
-          ),
-          icon: const Icon(Icons.ios_share_rounded),
-        ),
+        ShareMonthButton(month: month, cards: cards),
         PopupMenuButton<_MenuAction>(
           icon: const Icon(Icons.more_horiz_rounded),
           onSelected: (action) => switch (action) {
@@ -101,14 +103,16 @@ class _OpenMonthPage extends ConsumerWidget {
             ),
           },
           itemBuilder: (_) => [
-            PopupMenuItem(
-              value: _MenuAction.changeReference,
-              child: Text(l10n.changeReference),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.manageCards,
-              child: Text(l10n.manageCards),
-            ),
+            if (editable) ...[
+              PopupMenuItem(
+                value: _MenuAction.changeReference,
+                child: Text(l10n.changeReference),
+              ),
+              PopupMenuItem(
+                value: _MenuAction.manageCards,
+                child: Text(l10n.manageCards),
+              ),
+            ],
             PopupMenuItem(
               value: _MenuAction.exportBackup,
               child: Text(l10n.exportBackup),
