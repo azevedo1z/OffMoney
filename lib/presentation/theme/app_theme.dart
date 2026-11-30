@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:offmoney/presentation/theme/content_width.dart';
 import 'package:offmoney/presentation/theme/metrics.dart';
 
 abstract final class AppTheme {
@@ -143,6 +144,7 @@ abstract final class AppTheme {
       textTheme: _textTheme,
       scaffoldBackgroundColor: background,
       splashFactory: NoSplash.splashFactory,
+      pageTransitionsTheme: centeredPageTransitions,
     );
     final readable = base.textTheme;
     final text = readable.copyWith(

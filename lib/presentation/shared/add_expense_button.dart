@@ -57,31 +57,50 @@ class _AddExpenseButtonState extends State<AddExpenseButton> {
   }
 }
 
-class _AnchoredMenu extends StatelessWidget {
+class _AnchoredMenu extends StatefulWidget {
   const _AnchoredMenu({
     required this.rightInset,
     required this.bottomInset,
     required this.animation,
   });
 
-  static const _collapsedScale = 0.9;
-
   final double rightInset;
   final double bottomInset;
   final Animation<double> animation;
 
   @override
+  State<_AnchoredMenu> createState() => _AnchoredMenuState();
+}
+
+class _AnchoredMenuState extends State<_AnchoredMenu> {
+  static const _collapsedScale = 0.9;
+
+  Size? _openedIn;
+  bool _closing = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if ((_openedIn ??= size) == size || _closing) return;
+    _closing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final appearing = CurvedAnimation(
-      parent: animation,
+      parent: widget.animation,
       curve: Curves.easeOutCubic,
     );
     return Stack(
       children: [
         Positioned(
           left: Metrics.inset,
-          right: rightInset,
-          bottom: bottomInset,
+          right: widget.rightInset,
+          bottom: widget.bottomInset,
           child: Align(
             alignment: Alignment.bottomRight,
             child: FadeTransition(
