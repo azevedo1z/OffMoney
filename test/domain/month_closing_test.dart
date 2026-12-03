@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:offmoney/domain/expense_entry.dart';
 import 'package:offmoney/domain/expense_rules.dart';
 import 'package:offmoney/domain/money.dart';
 import 'package:offmoney/domain/month_closing.dart';
@@ -32,6 +33,7 @@ void main() {
         month: month,
         newReference: november,
         newIncome: brl('4.800,00'),
+        reserve: Money.zero,
         today: defaultToday,
       ),
     );
@@ -89,6 +91,7 @@ void main() {
         ),
         newReference: december,
         newIncome: null,
+        reserve: Money.zero,
         today: defaultToday,
       ),
     );
@@ -117,6 +120,7 @@ void main() {
           month: month,
           newReference: december,
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -131,6 +135,7 @@ void main() {
           month: month,
           newReference: december,
           newIncome: Money.zero,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -145,6 +150,7 @@ void main() {
           month: month,
           newReference: december,
           newIncome: Money.max + const Money(1),
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -160,6 +166,7 @@ void main() {
           month: openMonth(income: brl('1,00')),
           newReference: december,
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -173,6 +180,7 @@ void main() {
           month: openMonth(),
           newReference: december,
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -190,6 +198,7 @@ void main() {
               month: month,
               newReference: reference,
               newIncome: null,
+              reserve: Money.zero,
               today: defaultToday,
             ),
           ).errors,
@@ -205,6 +214,7 @@ void main() {
             month: openMonth(reference: november, income: brl('1,00')),
             newReference: ReferenceMonth(2027, 3),
             newIncome: null,
+            reserve: Money.zero,
             today: defaultToday,
           ),
         ).errors,
@@ -218,6 +228,7 @@ void main() {
           month: openMonth(reference: november, income: brl('1,00')),
           newReference: ReferenceMonth(2027, 1),
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -229,7 +240,7 @@ void main() {
       final rejection = rejectionOf(
         MonthClosing.plan(
           month: openMonth(
-            income: brl('1,00'),
+            income: brl('1.000,00'),
             items: [
               entry(1, fixed('Condomínio', '750,00')),
               entry(2, installment('TV', '120,00', 19, 18)),
@@ -238,6 +249,7 @@ void main() {
           ),
           newReference: december,
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -255,6 +267,7 @@ void main() {
           month: closedMonth(reference: november),
           newReference: december,
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ),
       );
@@ -267,6 +280,7 @@ void main() {
         month: openMonth(),
         newReference: december,
         newIncome: null,
+        reserve: Money.zero,
         today: defaultToday,
       );
 
@@ -276,10 +290,130 @@ void main() {
           month: openMonth(income: brl('1,00')),
           newReference: december,
           newIncome: null,
+          reserve: Money.zero,
           today: defaultToday,
         ).toString(),
         contains('2026-12'),
       );
+    });
+  });
+
+  group('MonthClosing.plan, the Reserva', () {
+    CloseOutcome closeWith({
+      required String income,
+      required String spent,
+      required Money reserve,
+      List<ExpenseEntry> invalidItems = const [],
+    }) => MonthClosing.plan(
+      month: openMonth(
+        income: brl(income),
+        items: [entry(1, fixed('Aluguel', spent)), ...invalidItems],
+      ),
+      newReference: december,
+      newIncome: null,
+      reserve: reserve,
+      today: defaultToday,
+    );
+
+    test('adds a positive balance', () {
+      final plan = planOf(
+        closeWith(
+          income: '5.000,00',
+          spent: '2.480,00',
+          reserve: brl('4.250,00'),
+        ),
+      );
+
+      expect(plan.reserveBefore, brl('4.250,00'));
+      expect(plan.reserveAfter, brl('6.770,00'));
+    });
+
+    test('keeps the Reserva when the balance is zero', () {
+      final plan = planOf(
+        closeWith(income: '800,00', spent: '800,00', reserve: brl('80,00')),
+      );
+
+      expect(plan.reserveBefore, brl('80,00'));
+      expect(plan.reserveAfter, brl('80,00'));
+    });
+
+    test('subtracts a negative balance that fits', () {
+      final plan = planOf(
+        closeWith(income: '100,00', spent: '400,00', reserve: brl('500,00')),
+      );
+
+      expect(plan.reserveBefore, brl('500,00'));
+      expect(plan.reserveAfter, brl('200,00'));
+    });
+
+    test('closes a deficit that leaves the Reserva at exactly zero', () {
+      final plan = planOf(
+        closeWith(income: '100,00', spent: '400,00', reserve: brl('300,00')),
+      );
+
+      expect(plan.reserveAfter, Money.zero);
+    });
+
+    test('blocks a deficit one cent bigger than the Reserva', () {
+      final rejection = rejectionOf(
+        closeWith(income: '100,00', spent: '400,00', reserve: brl('299,99')),
+      );
+
+      expect(rejection.errors, {CloseError.reserveInsufficient});
+    });
+
+    test('closes when the Reserva reaches exactly the cap', () {
+      final plan = planOf(
+        closeWith(
+          income: '2,00',
+          spent: '1,00',
+          reserve: Money.max - brl('1,00'),
+        ),
+      );
+
+      expect(plan.reserveAfter, Money.max);
+    });
+
+    test('blocks a Reserva that would pass the cap by one cent', () {
+      final rejection = rejectionOf(
+        closeWith(
+          income: '2,00',
+          spent: '1,00',
+          reserve: Money.max - brl('0,99'),
+        ),
+      );
+
+      expect(rejection.errors, {CloseError.reserveAboveMax});
+    });
+
+    test('reports the Reserva together with invalid items', () {
+      final rejection = rejectionOf(
+        closeWith(
+          income: '100,00',
+          spent: '400,00',
+          reserve: Money.zero,
+          invalidItems: [entry(2, variable('Pão', '7,00'))],
+        ),
+      );
+
+      expect(rejection.errors, {
+        CloseError.invalidExpenses,
+        CloseError.reserveInsufficient,
+      });
+    });
+
+    test('checks no Reserva when the income is missing', () {
+      final rejection = rejectionOf(
+        MonthClosing.plan(
+          month: openMonth(items: [entry(1, fixed('Aluguel', '300,00'))]),
+          newReference: december,
+          newIncome: null,
+          reserve: Money.zero,
+          today: defaultToday,
+        ),
+      );
+
+      expect(rejection.errors, {CloseError.incomeMissing});
     });
   });
 }

@@ -27,6 +27,16 @@ final class CloseConflictException implements Exception {
   String toString() => 'Month $closingMonthId is no longer open';
 }
 
+final class ReserveConflictException implements Exception {
+  const ReserveConflictException(this.closingMonthId);
+
+  final int closingMonthId;
+
+  @override
+  String toString() =>
+      'The Reserva changed after the close of $closingMonthId was planned';
+}
+
 final class NoOpenMonthException implements Exception {
   const NoOpenMonthException();
 

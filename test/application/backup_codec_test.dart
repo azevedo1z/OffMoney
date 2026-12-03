@@ -7,6 +7,7 @@ import 'package:offmoney/application/card_actions.dart';
 import 'package:offmoney/application/change_log_entry.dart';
 import 'package:offmoney/application/month_actions.dart';
 import 'package:offmoney/domain/card_color.dart';
+import 'package:offmoney/domain/money.dart';
 import 'package:offmoney/domain/payment_card.dart';
 import 'package:offmoney/domain/reference_month.dart';
 
@@ -50,7 +51,7 @@ void main() {
   });
 
   group('version 1', () {
-    test('has no cards and no installment on a card', () {
+    test('has no cards, no installment on a card and an empty Reserva', () {
       final snapshot = (read(validBackup()) as BackupAccepted).snapshot;
 
       expect(snapshot.cards, isEmpty);
@@ -58,6 +59,7 @@ void main() {
         snapshot.months.last.entries.first.expense,
         installment('TV', '120,00', 8, 18),
       );
+      expect(snapshot.reserve, Money.zero);
     });
 
     test('does not read a cards or cardId key', () {
@@ -101,6 +103,14 @@ void main() {
         snapshot.months.last.entries.first.expense,
         installment('TV', '120,00', 8, 18, cardId: 1),
       );
+    });
+
+    test('has an empty Reserva and does not read a reserveCents key', () {
+      final backup = validBackupWithCards()..['reserveCents'] = 425000;
+
+      final snapshot = (read(backup) as BackupAccepted).snapshot;
+
+      expect(snapshot.reserve, Money.zero);
     });
 
     final accepted = <String, void Function(Map<String, Object?>)>{
@@ -237,6 +247,48 @@ void main() {
     }
   });
 
+  group('version 3', () {
+    test('reads the Reserva with the cards', () {
+      final snapshot =
+          (read(validBackupWithReserve()) as BackupAccepted).snapshot;
+
+      expect(snapshot.reserve, brl('4.250,00'));
+      expect(snapshot.cards, hasLength(2));
+    });
+
+    test('accepts a Reserva of zero and one exactly at the cap', () {
+      for (final cents in [0, Money.max.cents]) {
+        final backup = validBackupWithReserve()..['reserveCents'] = cents;
+
+        expect(
+          (read(backup) as BackupAccepted).snapshot.reserve,
+          Money(cents),
+        );
+      }
+    });
+
+    final rejected = <String, Object?>{
+      'a negative Reserva': -1,
+      'a Reserva above the cap': Money.max.cents + 1,
+      'a Reserva written as a decimal': 425000.0,
+      'a Reserva written as text': '425000',
+      'a Reserva set to null': null,
+    };
+    for (final MapEntry(key: description, value: reserve) in rejected.entries) {
+      test('rejects $description', () {
+        final backup = validBackupWithReserve()..['reserveCents'] = reserve;
+
+        expect(read(backup), rejectedAs(BackupProblem.invalidStructure));
+      });
+    }
+
+    test('rejects a file without the Reserva', () {
+      final backup = validBackupWithReserve()..remove('reserveCents');
+
+      expect(read(backup), rejectedAs(BackupProblem.invalidStructure));
+    });
+  });
+
   test('accepts a file saved with a byte order mark', () {
     final reading = BackupCodec.decode(
       '\uFEFF${jsonEncode(validBackup())}',
@@ -255,7 +307,7 @@ void main() {
           ),
           'an unknown version': (
             BackupProblem.unknownVersion,
-            (backup) => backup['version'] = 3,
+            (backup) => backup['version'] = BackupCodec.version + 1,
           ),
           'an amount written as a decimal': (
             BackupProblem.invalidStructure,
@@ -450,6 +502,7 @@ void main() {
   test('export then import gives back the same data', () async {
     final memory = await MemoryRepository.open();
     addTearDown(memory.close);
+    await memory.reserve.setReserve(brl('300,00'));
     final saveCard = SaveCard(memory.cards);
     await saveCard(name: 'Roxo', color: '#8A05BE');
     await saveCard(name: 'Laranja', color: '#FF7A00');
@@ -462,7 +515,10 @@ void main() {
     await ArchiveCard(memory.cards)(2);
     await memory.repository.applyClose(
       planOf(
-        PrepareClose(memory.clock.call)(await memory.repository.openMonth()),
+        PrepareClose(memory.clock.call)(
+          await memory.repository.openMonth(),
+          reserve: await memory.reserveNow(),
+        ),
       ),
     );
     await memory.repository.addExpense(
@@ -485,6 +541,8 @@ void main() {
     final restored = (reading as BackupAccepted).snapshot;
     expect(restored.cards, original.cards);
     expect(restored.cards, hasLength(2));
+    expect(restored.reserve, original.reserve);
+    expect(restored.reserve, brl('4.920,00'));
     expect(describeMonths(restored), describeMonths(original));
     expect(
       describeChanges(restored.changeLog),
@@ -492,10 +550,11 @@ void main() {
     );
   });
 
-  test('the file is written as version 2, with the cards and the card of '
-      'each installment', () async {
+  test('the file is written as version 3, with the Reserva, the cards and '
+      'the card of each installment', () async {
     final memory = await MemoryRepository.open();
     addTearDown(memory.close);
+    await memory.reserve.setReserve(brl('4.250,00'));
     await SaveCard(memory.cards)(name: 'Roxo', color: '#8A05BE');
     await memory.repository.addExpense(
       installment('TV', '120,00', 8, 18, cardId: 1),
@@ -510,7 +569,8 @@ void main() {
             as Map<String, Object?>;
 
     expect(file['format'], 'gemify-backup');
-    expect(file['version'], 2);
+    expect(file['version'], 3);
+    expect(file['reserveCents'], 425000);
     expect(file['cards'], [
       {
         'id': 1,

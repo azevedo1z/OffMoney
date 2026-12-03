@@ -11,6 +11,7 @@ import 'package:offmoney/presentation/history/history_screen.dart';
 import 'package:offmoney/presentation/l10n/generated/app_localizations.dart';
 import 'package:offmoney/presentation/month/income_dialog.dart';
 import 'package:offmoney/presentation/providers.dart';
+import 'package:offmoney/presentation/reserve/reserve_screen.dart';
 import 'package:offmoney/presentation/shared/failure.dart';
 import 'package:offmoney/presentation/shared/month_loader.dart';
 import 'package:offmoney/presentation/shared/month_scaffold.dart';
@@ -32,6 +33,7 @@ class MonthScreen extends ConsumerWidget {
 enum _MenuAction {
   changeReference(edits: true),
   manageCards(edits: true),
+  reserve(edits: false),
   exportBackup(edits: false),
   importBackup(edits: false),
   theme(edits: false),
@@ -74,6 +76,9 @@ class _OpenMonthPage extends ConsumerWidget {
             _MenuAction.manageCards => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const CardsScreen()),
             ),
+            _MenuAction.reserve => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ReserveScreen()),
+            ),
             _MenuAction.exportBackup => exportBackup(context, ref),
             _MenuAction.importBackup => importBackup(context, ref),
             _MenuAction.theme => _pickTheme(context, ref),
@@ -106,6 +111,7 @@ class _OpenMonthPage extends ConsumerWidget {
   String _label(_MenuAction action, AppLocalizations l10n) => switch (action) {
     _MenuAction.changeReference => l10n.changeReference,
     _MenuAction.manageCards => l10n.manageCards,
+    _MenuAction.reserve => l10n.reserveTitle,
     _MenuAction.exportBackup => l10n.exportBackup,
     _MenuAction.importBackup => l10n.importBackup,
     _MenuAction.theme => l10n.theme,

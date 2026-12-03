@@ -117,15 +117,35 @@ class ChangeLog extends Table {
   TextColumn get afterJson => text().nullable()();
 }
 
-@DriftDatabase(tables: [Months, Cards, Expenses, ChangeLog])
+@DataClassName('ReserveRow')
+class Reserves extends Table {
+  IntColumn get id => integer()();
+
+  IntColumn get amountCents => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => const [
+    'CHECK (id = 1)',
+    'CHECK (amount_cents BETWEEN 0 AND 99999999999)',
+  ];
+}
+
+@DriftDatabase(tables: [Months, Cards, Expenses, ChangeLog, Reserves])
 class OffMoneyDatabase extends _$OffMoneyDatabase {
   OffMoneyDatabase(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) => transaction(() async {
+      await migrator.createAll();
+      await _seedReserve(this);
+    }),
     onUpgrade: (migrator, from, to) =>
         transaction(() => _upgrade(migrator, from, to)),
     beforeOpen: (details) => customStatement('PRAGMA foreign_keys = ON'),
@@ -136,5 +156,14 @@ class OffMoneyDatabase extends _$OffMoneyDatabase {
       await migrator.createTable(schema.cards);
       await migrator.addColumn(schema.expenses, schema.expenses.cardId);
     },
+    from2To3: (migrator, schema) async {
+      await migrator.createTable(schema.reserves);
+      await _seedReserve(migrator.database);
+    },
   );
+
+  static Future<void> _seedReserve(GeneratedDatabase database) =>
+      database.customStatement(
+        'INSERT INTO reserves (id, amount_cents) VALUES (1, 0)',
+      );
 }

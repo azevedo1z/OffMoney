@@ -6,6 +6,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:offmoney/application/clock.dart';
 import 'package:offmoney/data/drift_card_repository.dart';
 import 'package:offmoney/data/drift_month_repository.dart';
+import 'package:offmoney/data/drift_reserve_repository.dart';
 import 'package:offmoney/data/offmoney_database.dart';
 import 'package:offmoney/domain/reference_month.dart';
 import 'package:offmoney/presentation/app.dart';
@@ -29,6 +30,9 @@ void main() {
           monthRepositoryProvider.overrideWithValue(repository),
           cardRepositoryProvider.overrideWithValue(
             DriftCardRepository(database, clock: systemClock),
+          ),
+          reserveRepositoryProvider.overrideWithValue(
+            DriftReserveRepository(database, clock: systemClock),
           ),
           themeModeStoreProvider.overrideWithValue(
             FakeThemeModeStore(ThemeMode.system),

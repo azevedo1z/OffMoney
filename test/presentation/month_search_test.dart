@@ -51,6 +51,7 @@ Future<void> seedSearchMonth(MemoryRepository memory) async {
 
 Future<void> seedClosedSearchMonth(MemoryRepository memory) async {
   await seedSearchMonth(memory);
+  await seedReserve(brl('1.000,00'))(memory);
   await closeNovember(memory);
 }
 

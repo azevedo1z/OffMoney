@@ -9,6 +9,7 @@ enum ChangeAction {
   cardCreated,
   cardUpdated,
   cardArchived,
+  reserveSet,
 }
 
 final class ChangeLogEntry {

@@ -57,13 +57,14 @@ O OffMoney é um orçamento mensal que fica fora da rede. Não tem conta, nem co
 - **Quatro categorias fixas.** Entrada Mensal, Gastos Fixos, Gastos Parcelados e Gastos Variáveis, sempre nessa ordem, cada uma com seu subtotal.
 - **Linha de auditoria.** O saldo aparece sempre como `(Entrada) - (Fixos + Parcelados + Variáveis) = Saldo`, com os valores, fixo no rodapé da tela.
 - **Fechamento com prévia.** Antes de fechar, o app mostra cada efeito: gastos variáveis zerados, parcelas que avançam ou terminam, gastos fixos mantidos, o saldo final e a entrada do mês seguinte.
+- **Reserva.** Um único valor guardado fora dos meses (poupança, caixinha e afins), digitado pelo menu. Cada fechamento soma o saldo final a ela, ou desconta um saldo negativo; um mês cujo déficit é maior que a Reserva não fecha até mudar a Reserva, a entrada ou os gastos.
 - **Digitação cuidadosa.** Campo de moeda preenchido da direita, com estado vazio diferente de R$ 0,00; confirmação quando um gasto passa do saldo restante, quando parece duplicado e antes de excluir.
 - **Cartões nos parcelados.** Cadastre cartões com nome e cor em "Gerenciar cartões" e escolha um em cada parcelado; ele aparece como etiqueta na linha e no texto compartilhado. Um cartão excluído continua nos parcelados que já o usam.
 - **Ordenação.** A seta ao lado do "+" de uma categoria ordena a lista por valor, nome, data, parcelas restantes ou cartão, conforme a categoria; a escolha vale até o app ser fechado e se aplica também ao histórico.
 - **Busca.** A lupa de um mês filtra os gastos pelo nome enquanto você digita, sem diferenciar maiúsculas e acentos, com a quantidade e a soma dos resultados.
 - **Histórico.** Meses fechados ficam somente leitura, com a própria linha de auditoria.
 - **Compartilhar.** Um resumo em texto de qualquer mês pela folha de compartilhamento do Android.
-- **Backup.** Exportação em JSON versionado com todos os meses, gastos, cartões e alterações, e importação que valida o arquivo inteiro antes de substituir qualquer coisa.
+- **Backup.** Exportação em JSON versionado com todos os meses, gastos, cartões, alterações e a Reserva, e importação que valida o arquivo inteiro antes de substituir qualquer coisa.
 - **Histórico de alterações.** Toda escrita registra os valores antigo e novo na mesma transação.
 - **Tema.** Claro, escuro ou seguindo o sistema, escolhido pelo menu.
 
@@ -139,7 +140,7 @@ flutter build web --dart-define=OFFMONEY_READ_ONLY=true --no-web-resources-cdn
 dart run tool/serve_web.dart        # http://127.0.0.1:47817
 ```
 
-Depois abra o endereço, escolha "Importar backup" e selecione um backup exportado do celular. Para atualizar, importe um mais novo. Com `OFFMONEY_READ_ONLY=true` o app só mostra os dados: adicionar, editar, fechar o mês e gerenciar cartões ficam ocultos, e os repositórios recusam qualquer alteração exceto a importação de backup. Gere sem a flag para editar também no computador; a importação sempre substitui tudo, então exporte do aparelho em que editou por último antes de importar no outro.
+Depois abra o endereço, escolha "Importar backup" e selecione um backup exportado do celular. Para atualizar, importe um mais novo. Com `OFFMONEY_READ_ONLY=true` o app só mostra os dados: adicionar, editar, fechar o mês, gerenciar cartões e editar a Reserva ficam ocultos, e os repositórios recusam qualquer alteração exceto a importação de backup. Gere sem a flag para editar também no computador; a importação sempre substitui tudo, então exporte do aparelho em que editou por último antes de importar no outro.
 
 O navegador guarda a cópia por endereço, então use sempre o que o servidor imprime. O servidor só responde em `127.0.0.1` (nunca `localhost`, que também pode chegar a outros programas) numa porta fixa e incomum, porque qualquer página servida no mesmo endereço e porta poderia ler essa cópia. Dá para passar outra porta (1024 a 65535), mas ela abre uma cópia vazia. Limpar os dados do site apaga a cópia.
 
@@ -167,7 +168,7 @@ As notas podem ser editadas depois na página da release.
 
 - Os dados ficam num banco SQLite local (Drift). CHECKs, chaves estrangeiras e um único mês aberto repetem as regras do domínio como segunda linha de defesa.
 - O backup automático e a transferência entre aparelhos do Android estão desligados, então a exportação em JSON é o único backup. O arquivo exportado não é criptografado: guarde-o em local seguro.
-- A importação valida o arquivo inteiro (formato, versão, valores inteiros, meses em ordem, cada gasto e cartão) e substitui todos os dados numa única transação. Um arquivo inválido não altera nada.
+- A importação valida o arquivo inteiro (formato, versão, valores inteiros, meses em ordem, cada gasto e cartão, a Reserva) e substitui todos os dados numa única transação. Um arquivo inválido não altera nada.
 - O esquema é versionado em `drift_schemas/`. Ao mudar tabelas, aumente `schemaVersion`, escreva a migração e rode `dart run drift_dev make-migrations`.
 
 ## Arquitetura

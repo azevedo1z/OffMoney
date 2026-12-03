@@ -6,6 +6,7 @@ import 'package:offmoney/data/offmoney_database.dart';
 import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
+import 'generated/schema_v3.dart' as v3;
 
 const _october = '2026-10-01T12:00:00.000Z';
 const _november = '2026-11-01T12:00:00.000Z';
@@ -85,6 +86,25 @@ const _changeLogAtV1 = [
   ),
 ];
 
+const _cardsAtV2 = [
+  v2.CardsData(id: 1, name: 'Roxo', colorRgb: 0x8A05BE, createdAt: _october),
+];
+
+const _expensesAtV2 = [
+  v2.ExpensesData(
+    id: 1,
+    monthId: 2,
+    category: 'installment',
+    name: 'TV',
+    amountCents: 12000,
+    currentInstallment: 8,
+    totalInstallments: 18,
+    createdAt: _november,
+    updatedAt: _november,
+    cardId: 1,
+  ),
+];
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late SchemaVerifier verifier;
@@ -139,6 +159,78 @@ void main() {
           [for (final change in _changeLogAtV1) change.toJson()],
         );
         expect(await migrated.select(migrated.cards).get(), isEmpty);
+      },
+    );
+  });
+
+  test('a version 2 database migrates to the schema of a new one', () async {
+    final schema = await verifier.schemaAt(2);
+    final database = OffMoneyDatabase(schema.newConnection());
+    addTearDown(database.close);
+
+    await verifier.migrateAndValidate(database, 3);
+  });
+
+  test('the migration to version 3 keeps every row and starts the Reserva '
+      'at zero', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 2,
+      newVersion: 3,
+      createOld: v2.DatabaseAtV2.new,
+      createNew: v3.DatabaseAtV3.new,
+      openTestedDatabase: OffMoneyDatabase.new,
+      createItems: (batch, old) => batch
+        ..insertAll(old.cards, _cardsAtV2)
+        ..insertAll(old.months, [
+          for (final month in _monthsAtV1)
+            v2.MonthsData.fromJson(month.toJson()),
+        ])
+        ..insertAll(old.expenses, _expensesAtV2)
+        ..insertAll(old.changeLog, [
+          for (final change in _changeLogAtV1)
+            v2.ChangeLogData.fromJson(change.toJson()),
+        ]),
+      validateItems: (migrated) async {
+        expect(
+          [
+            for (final card in await migrated.select(migrated.cards).get())
+              card.toJson(),
+          ],
+          [for (final card in _cardsAtV2) card.toJson()],
+        );
+        expect(
+          [
+            for (final month in await migrated.select(migrated.months).get())
+              month.toJson(),
+          ],
+          [for (final month in _monthsAtV1) month.toJson()],
+        );
+        expect(
+          [
+            for (final expense
+                in await migrated.select(migrated.expenses).get())
+              expense.toJson(),
+          ],
+          [for (final expense in _expensesAtV2) expense.toJson()],
+        );
+        expect(
+          [
+            for (final change
+                in await migrated.select(migrated.changeLog).get())
+              change.toJson(),
+          ],
+          [for (final change in _changeLogAtV1) change.toJson()],
+        );
+        expect(
+          [
+            for (final reserve
+                in await migrated.select(migrated.reserves).get())
+              reserve.toJson(),
+          ],
+          [
+            {'id': 1, 'amountCents': 0},
+          ],
+        );
       },
     );
   });

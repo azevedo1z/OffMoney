@@ -7,9 +7,12 @@ import 'package:offmoney/application/card_repository.dart';
 import 'package:offmoney/application/clock.dart';
 import 'package:offmoney/application/month_actions.dart';
 import 'package:offmoney/application/month_repository.dart';
+import 'package:offmoney/application/reserve_actions.dart';
+import 'package:offmoney/application/reserve_repository.dart';
 import 'package:offmoney/domain/calendar_date.dart';
 import 'package:offmoney/domain/expense.dart';
 import 'package:offmoney/domain/expense_order.dart';
+import 'package:offmoney/domain/money.dart';
 import 'package:offmoney/domain/month.dart';
 import 'package:offmoney/domain/payment_card.dart';
 import 'package:offmoney/presentation/backup/backup_files.dart';
@@ -30,6 +33,11 @@ final Provider<MonthRepository> monthRepositoryProvider = Provider(
 
 final Provider<CardRepository> cardRepositoryProvider = Provider(
   (ref) => throw UnimplementedError('Provide the card repository at startup'),
+);
+
+final Provider<ReserveRepository> reserveRepositoryProvider = Provider(
+  (ref) =>
+      throw UnimplementedError('Provide the Reserva repository at startup'),
 );
 
 final Provider<CalendarDate Function()> todayProvider = Provider((ref) {
@@ -62,6 +70,10 @@ final StreamProvider<List<PaymentCard>> cardsProvider = StreamProvider(
   (ref) => ref.watch(cardRepositoryProvider).watchCards(),
 );
 
+final StreamProvider<Money> reserveProvider = StreamProvider(
+  (ref) => ref.watch(reserveRepositoryProvider).watchReserve(),
+);
+
 final Provider<AsyncValue<List<PaymentCard>>> activeCardsProvider = Provider(
   (ref) => ref
       .watch(cardsProvider)
@@ -81,6 +93,10 @@ final Provider<AsyncValue<Map<int, PaymentCard>>> cardsByIdProvider = Provider(
 
 final Provider<SetIncome> setIncomeProvider = Provider(
   (ref) => SetIncome(ref.watch(monthRepositoryProvider)),
+);
+
+final Provider<SetReserve> setReserveProvider = Provider(
+  (ref) => SetReserve(ref.watch(reserveRepositoryProvider)),
 );
 
 final Provider<CheckExpense> checkExpenseProvider = Provider(

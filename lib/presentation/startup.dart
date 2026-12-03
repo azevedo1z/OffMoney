@@ -5,13 +5,18 @@ import 'package:offmoney/application/clock.dart';
 import 'package:offmoney/application/month_actions.dart';
 import 'package:offmoney/application/month_repository.dart';
 import 'package:offmoney/application/read_only_repositories.dart';
+import 'package:offmoney/application/reserve_repository.dart';
 import 'package:offmoney/presentation/app.dart';
 import 'package:offmoney/presentation/l10n/generated/app_localizations.dart';
 import 'package:offmoney/presentation/providers.dart';
 import 'package:offmoney/presentation/theme/app_theme.dart';
 import 'package:offmoney/presentation/theme/theme_preference.dart';
 
-typedef Repositories = ({MonthRepository months, CardRepository cards});
+typedef Repositories = ({
+  MonthRepository months,
+  CardRepository cards,
+  ReserveRepository reserve,
+});
 
 Future<Widget> startApp({
   required Repositories Function() openRepositories,
@@ -27,6 +32,7 @@ Future<Widget> startApp({
       overrides: [
         monthRepositoryProvider.overrideWithValue(repositories.months),
         cardRepositoryProvider.overrideWithValue(repositories.cards),
+        reserveRepositoryProvider.overrideWithValue(repositories.reserve),
         themeModeStoreProvider.overrideWithValue(themeModeStore),
         clockProvider.overrideWithValue(clock),
         readOnlyProvider.overrideWithValue(readOnly),
@@ -69,5 +75,6 @@ Repositories _guard(Repositories repositories, {required bool readOnly}) =>
     ? (
         months: ReadOnlyMonthRepository(repositories.months),
         cards: ReadOnlyCardRepository(repositories.cards),
+        reserve: ReadOnlyReserveRepository(repositories.reserve),
       )
     : repositories;

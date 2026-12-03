@@ -30,6 +30,15 @@ final class InvalidIncomeException implements Exception {
   String toString() => 'Invalid income: $income';
 }
 
+final class InvalidReserveException implements Exception {
+  const InvalidReserveException(this.reserve);
+
+  final Money reserve;
+
+  @override
+  String toString() => 'Invalid Reserva: $reserve';
+}
+
 final class InvalidReferenceException implements Exception {
   const InvalidReferenceException(this.reference);
 

@@ -17,21 +17,22 @@ import '../support/builders.dart';
 import '../support/memory_repository.dart';
 import '../support/snapshot_description.dart';
 
-ClosePlan planFor(
-  Month month, {
-  ReferenceMonth? to,
-  Money? income,
-}) => planOf(
-  MonthClosing.plan(
-    month: month,
-    newReference: to ?? month.reference.next(),
-    newIncome: income,
-    today: defaultToday,
-  ),
-);
-
 void main() {
   late MemoryRepository memory;
+
+  Future<ClosePlan> planFor(
+    Month month, {
+    ReferenceMonth? to,
+    Money? income,
+  }) async => planOf(
+    MonthClosing.plan(
+      month: month,
+      newReference: to ?? month.reference.next(),
+      newIncome: income,
+      reserve: await memory.reserveNow(),
+      today: defaultToday,
+    ),
+  );
 
   setUp(() async => memory = await MemoryRepository.open());
   tearDown(() => memory.close());
@@ -231,10 +232,11 @@ void main() {
     test(
       'freezes the closed month and opens the next one from the plan',
       () async {
+        await memory.reserve.setReserve(brl('1.000,00'));
         final closing = await monthWithItems();
 
         await memory.repository.applyClose(
-          planFor(closing, income: brl('4.800,00')),
+          await planFor(closing, income: brl('4.800,00')),
         );
 
         final open = await memory.repository.openMonth();
@@ -265,9 +267,51 @@ void main() {
           'installmentsAdvanced': 1,
           'installmentsFinished': 1,
           'variablesCleared': 1,
+          'reserveBeforeCents': 100000,
+          'reserveAfterCents': 509300,
         });
+        expect(await memory.reserveNow(), brl('5.093,00'));
       },
     );
+
+    test('a zero balance leaves the Reserva as it was', () async {
+      await memory.reserve.setReserve(brl('80,00'));
+      await memory.repository.setIncome(brl('750,00'));
+      await memory.repository.addExpense(fixed('Condomínio', '750,00'));
+
+      await memory.repository.applyClose(
+        await planFor(await memory.repository.openMonth()),
+      );
+
+      expect(await memory.reserveNow(), brl('80,00'));
+      final log = (await memory.repository.snapshot()).changeLog.last;
+      expect(jsonDecode(log.after!), containsPair('reserveBeforeCents', 8000));
+      expect(jsonDecode(log.after!), containsPair('reserveAfterCents', 8000));
+    });
+
+    test('a Reserva changed after the plan writes nothing', () async {
+      await memory.reserve.setReserve(brl('1.000,00'));
+      final closing = await monthWithItems();
+      final plan = await planFor(closing);
+      await memory.reserve.setReserve(brl('2.000,00'));
+      final before = await memory.repository.snapshot();
+
+      await expectLater(
+        memory.repository.applyClose(plan),
+        throwsA(
+          isA<ReserveConflictException>().having(
+            (conflict) => conflict.closingMonthId,
+            'closingMonthId',
+            closing.id,
+          ),
+        ),
+      );
+
+      final after = await memory.repository.snapshot();
+      expect(describeMonths(after), describeMonths(before));
+      expect(after.changeLog.length, before.changeLog.length);
+      expect(await memory.reserveNow(), brl('2.000,00'));
+    });
 
     test('carries the card of each advancing installment, also when the '
         'card is archived', () async {
@@ -284,7 +328,7 @@ void main() {
       await memory.cards.archiveCard(2);
       final closing = await memory.repository.openMonth();
 
-      await memory.repository.applyClose(planFor(closing));
+      await memory.repository.applyClose(await planFor(closing));
 
       final open = await memory.repository.openMonth();
       expect(
@@ -300,7 +344,7 @@ void main() {
     });
 
     test('the same plan applied twice fails and writes nothing', () async {
-      final plan = planFor(await monthWithItems());
+      final plan = await planFor(await monthWithItems());
       await memory.repository.applyClose(plan);
       final before = await memory.repository.snapshot();
 
@@ -316,12 +360,13 @@ void main() {
         (await memory.repository.openMonth()).reference,
         plan.newReference,
       );
+      expect(await memory.reserveNow(), plan.reserveAfter);
     });
 
     test('a second plan of a month already closed is a conflict', () async {
       final closing = await monthWithItems();
-      final toDecember = planFor(closing);
-      final toJanuary = planFor(closing, to: ReferenceMonth(2027, 1));
+      final toDecember = await planFor(closing);
+      final toJanuary = await planFor(closing, to: ReferenceMonth(2027, 1));
       await memory.repository.applyClose(toDecember);
       final before = await memory.repository.snapshot();
 
@@ -347,7 +392,7 @@ void main() {
       );
 
       await expectLater(
-        memory.repository.applyClose(planFor(closing)),
+        memory.repository.applyClose(await planFor(closing)),
         throwsA(isA<SqliteException>()),
       );
 
@@ -358,7 +403,7 @@ void main() {
 
     test('items of a closed month can no longer be changed', () async {
       final closing = await monthWithItems();
-      await memory.repository.applyClose(planFor(closing));
+      await memory.repository.applyClose(await planFor(closing));
       final oldId = closing.entries.first.id;
 
       await expectLater(
@@ -374,12 +419,14 @@ void main() {
     test(
       'history lists closed months, newest first, with exact sums',
       () async {
-        await memory.repository.applyClose(planFor(await monthWithItems()));
+        await memory.repository.applyClose(
+          await planFor(await monthWithItems()),
+        );
         await memory.repository.addExpense(
           variable('Mercado', '600,00', on: defaultToday),
         );
         await memory.repository.applyClose(
-          planFor(await memory.repository.openMonth()),
+          await planFor(await memory.repository.openMonth()),
         );
 
         final history = await memory.repository.watchClosedMonths().first;
@@ -411,12 +458,13 @@ void main() {
         await memory.cards.addCard(name: 'Roxo', color: CardColor(0x8A05BE));
         await memory.cards.addCard(name: 'Laranja', color: CardColor(0xFF7A00));
         await memory.cards.archiveCard(1);
+        await memory.reserve.setReserve(brl('300,00'));
         await memory.repository.setIncome(brl('4.800,00'));
         await memory.repository.addExpense(
           installment('TV', '120,00', 8, 18, cardId: 1),
         );
         await memory.repository.applyClose(
-          planFor(await memory.repository.openMonth()),
+          await planFor(await memory.repository.openMonth()),
         );
         await memory.repository.addExpense(
           variable('Pão', '7,00', on: defaultToday),
@@ -439,6 +487,9 @@ void main() {
 
         final restored = await copy.repository.snapshot();
         final imported = restored.changeLog.last;
+        expect(original.reserve, brl('4.980,00'));
+        expect(restored.reserve, original.reserve);
+        expect(await copy.reserveNow(), brl('4.980,00'));
         expect(restored.cards, original.cards);
         expect(restored.cards, await copy.cards.cards());
         expect(restored.cards, hasLength(2));
@@ -453,15 +504,18 @@ void main() {
           'months': 2,
           'cards': 2,
           'changeLogEntries': original.changeLog.length,
+          'reserveCents': 498000,
         });
       },
     );
 
-    test('replacing removes every previous month, item and log', () async {
+    test('replacing removes every previous month, item, log and '
+        'Reserva', () async {
       final source = await MemoryRepository.open(
         firstMonth: ReferenceMonth(2030, 1),
       );
       addTearDown(source.close);
+      await memory.reserve.setReserve(brl('700,00'));
       await memory.repository.setIncome(brl('1.000,00'));
       await memory.repository.addExpense(fixed('Condomínio', '750,00'));
 
@@ -477,6 +531,8 @@ void main() {
         [for (final entry in replaced.changeLog) entry.action],
         [ChangeAction.backupImported],
       );
+      expect(replaced.reserve, Money.zero);
+      expect(await memory.reserveNow(), Money.zero);
     });
 
     test('replacing swaps the previous cards for the ones given', () async {

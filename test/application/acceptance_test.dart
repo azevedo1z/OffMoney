@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:offmoney/application/card_actions.dart';
 import 'package:offmoney/application/change_log_entry.dart';
 import 'package:offmoney/application/month_actions.dart';
+import 'package:offmoney/application/reserve_actions.dart';
 import 'package:offmoney/domain/expense.dart';
 import 'package:offmoney/domain/expense_entry.dart';
 import 'package:offmoney/domain/expense_rules.dart';
@@ -28,11 +29,17 @@ final class CycleScenario {
   late final delete = DeleteExpense(memory.repository);
   late final saveCard = SaveCard(memory.cards);
   late final archiveCard = ArchiveCard(memory.cards);
+  late final setReserve = SetReserve(memory.reserve);
 
   Future<Month> openMonth() => memory.repository.openMonth();
 
-  Future<ClosePlan> plan({Money? newIncome}) async =>
-      planOf(prepareClose(await openMonth(), newIncome: newIncome));
+  Future<ClosePlan> plan({Money? newIncome}) async => planOf(
+    prepareClose(
+      await openMonth(),
+      reserve: await memory.reserveNow(),
+      newIncome: newIncome,
+    ),
+  );
 
   Future<void> closeTheFirstMonth() async {
     await setIncome(brl('5.000,00'));
@@ -231,5 +238,43 @@ void main() {
       ],
       ['Lilás', 'Laranja archived'],
     );
+  });
+
+  test('AT7: the Reserva across closes, to the cent', () async {
+    await cycle.setReserve(brl('1.000,00'));
+    await cycle.setIncome(brl('5.000,00'));
+    await cycle.save(fixed('Aluguel', '3.800,00'));
+
+    await cycle.confirmClose(await cycle.plan());
+    expect(await memory.reserveNow(), brl('2.200,00'));
+
+    await cycle.save(variable('Viagem', '1.700,00', on: defaultToday));
+    await cycle.confirmClose(await cycle.plan());
+    expect(await memory.reserveNow(), brl('1.700,00'));
+
+    await cycle.save(variable('Conserto', '2.900,00', on: defaultToday));
+    await cycle.confirmClose(await cycle.plan());
+    expect(await memory.reserveNow(), Money.zero);
+
+    await cycle.save(variable('Presente', '1.200,01', on: defaultToday));
+    final blocked = cycle.prepareClose(
+      await cycle.openMonth(),
+      reserve: await memory.reserveNow(),
+    );
+    expect(
+      blocked,
+      isA<CloseRejected>().having(
+        (rejection) => rejection.errors,
+        'errors',
+        {CloseError.reserveInsufficient},
+      ),
+    );
+
+    await cycle.setReserve(brl('0,01'));
+    await cycle.confirmClose(await cycle.plan());
+
+    final month = await cycle.openMonth();
+    expect(month.reference, ReferenceMonth(2027, 2));
+    expect(await memory.reserveNow(), Money.zero);
   });
 }

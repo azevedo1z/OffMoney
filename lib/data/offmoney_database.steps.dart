@@ -398,8 +398,153 @@ i1.GeneratedColumn<String> _column_24(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NULL',
     );
+
+final class Schema3 extends i0.VersionedSchema {
+  Schema3({required super.database}) : super(version: 3);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    months,
+    cards,
+    expenses,
+    changeLog,
+    reserves,
+    oneOpenMonth,
+    expensesByMonth,
+  ];
+  late final Shape0 months = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'months',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(reference_year, reference_month)',
+        'CHECK(reference_month BETWEEN 1 AND 12)',
+        'CHECK(status IN (\'open\', \'closed\'))',
+        'CHECK((status = \'open\')=(closed_at IS NULL))',
+        'CHECK(status = \'open\' OR income_cents IS NOT NULL)',
+        'CHECK(income_cents BETWEEN 0 AND 99999999999)',
+      ],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_6,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape1 cards = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'cards',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(length(name) BETWEEN 1 AND 20)',
+        'CHECK(color_rgb BETWEEN 0 AND 16777215)',
+      ],
+      columns: [_column_0, _column_7, _column_8, _column_9, _column_10],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape2 expenses = Shape2(
+    source: i0.VersionedTable(
+      entityName: 'expenses',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(category IN (\'fixed\', \'installment\', \'variable\'))',
+        'CHECK(amount_cents BETWEEN 1 AND 99999999999)',
+        'CHECK((category = \'installment\')=(current_installment IS NOT NULL))',
+        'CHECK((category = \'installment\')=(total_installments IS NOT NULL))',
+        'CHECK(total_installments >= 2)',
+        'CHECK(current_installment BETWEEN 1 AND total_installments)',
+        'CHECK(category = \'variable\' OR spent_on IS NULL)',
+      ],
+      columns: [
+        _column_0,
+        _column_11,
+        _column_12,
+        _column_7,
+        _column_13,
+        _column_14,
+        _column_15,
+        _column_16,
+        _column_9,
+        _column_17,
+        _column_18,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape3 changeLog = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'change_log',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_19,
+        _column_20,
+        _column_21,
+        _column_22,
+        _column_23,
+        _column_24,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 reserves = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'reserves',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(id)',
+        'CHECK(id = 1)',
+        'CHECK(amount_cents BETWEEN 0 AND 99999999999)',
+      ],
+      columns: [_column_25, _column_13],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index oneOpenMonth = i1.Index(
+    'one_open_month',
+    'CREATE UNIQUE INDEX one_open_month ON months (status) WHERE status = \'open\'',
+  );
+  final i1.Index expensesByMonth = i1.Index(
+    'expenses_by_month',
+    'CREATE INDEX expenses_by_month ON expenses (month_id, category)',
+  );
+}
+
+class Shape4 extends i0.VersionedTable {
+  Shape4({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get id =>
+      columnsByName['id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<int> get amountCents =>
+      columnsByName['amount_cents']! as i1.GeneratedColumn<int>;
+}
+
+i1.GeneratedColumn<int> _column_25(String aliasedName) =>
+    i1.GeneratedColumn<int>(
+      'id',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.int,
+      $customConstraints: 'NOT NULL',
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
+  required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -408,6 +553,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from1To2(migrator, schema);
         return 2;
+      case 2:
+        final schema = Schema3(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from2To3(migrator, schema);
+        return 3;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -416,6 +566,7 @@ i0.MigrationStepWithVersion migrationSteps({
 
 i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
+  required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
 }) => i0.VersionedSchema.stepByStepHelper(
-  step: migrationSteps(from1To2: from1To2),
+  step: migrationSteps(from1To2: from1To2, from2To3: from2To3),
 );

@@ -100,3 +100,9 @@ Map<String, Object?> validBackupWithCards() {
     ],
   };
 }
+
+Map<String, Object?> validBackupWithReserve() => {
+  ...validBackupWithCards(),
+  'version': 3,
+  'reserveCents': 425000,
+};

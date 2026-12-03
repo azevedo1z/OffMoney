@@ -1,5 +1,6 @@
 import 'package:offmoney/application/month_actions.dart';
 import 'package:offmoney/domain/card_color.dart';
+import 'package:offmoney/domain/money.dart';
 
 import 'app_harness.dart';
 import 'builders.dart';
@@ -33,10 +34,14 @@ Future<void> seedOverdrawn(MemoryRepository memory) async {
   );
 }
 
+Seed seedReserve(Money reserve) =>
+    (memory) => memory.reserve.setReserve(reserve);
+
 Future<void> closeNovember(MemoryRepository memory) async {
   await memory.repository.setIncome(brl('1.000,00'));
   final outcome = PrepareClose(memory.clock.call)(
     await memory.repository.openMonth(),
+    reserve: await memory.reserveNow(),
   );
   await memory.repository.applyClose(planOf(outcome));
 }

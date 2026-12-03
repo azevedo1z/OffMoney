@@ -56,6 +56,7 @@ final class AppHarness {
         overrides: [
           monthRepositoryProvider.overrideWithValue(harness.repository),
           cardRepositoryProvider.overrideWithValue(memory.cards),
+          reserveRepositoryProvider.overrideWithValue(memory.reserve),
           clockProvider.overrideWithValue(memory.clock.call),
           backupFilesProvider.overrideWithValue(harness.files),
           themeModeStoreProvider.overrideWithValue(harness.themeModeStore),

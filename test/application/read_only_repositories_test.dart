@@ -3,6 +3,7 @@ import 'package:offmoney/application/card_repository.dart';
 import 'package:offmoney/application/month_actions.dart';
 import 'package:offmoney/application/month_repository.dart';
 import 'package:offmoney/application/read_only_repositories.dart';
+import 'package:offmoney/application/reserve_repository.dart';
 import 'package:offmoney/domain/card_color.dart';
 import 'package:offmoney/domain/expense.dart';
 import 'package:offmoney/domain/reference_month.dart';
@@ -17,10 +18,15 @@ typedef Guarded = ({
   MemoryRepository memory,
   ReadOnlyMonthRepository months,
   ReadOnlyCardRepository cards,
+  ReadOnlyReserveRepository reserve,
 });
 
 typedef Read =
-    Future<Object?> Function(MonthRepository months, CardRepository cards);
+    Future<Object?> Function(
+      MonthRepository months,
+      CardRepository cards,
+      ReserveRepository reserve,
+    );
 
 Future<Guarded> guardedData(List<Seed> seeds) async {
   final memory = await MemoryRepository.open();
@@ -32,6 +38,7 @@ Future<Guarded> guardedData(List<Seed> seeds) async {
     memory: memory,
     months: ReadOnlyMonthRepository(memory.repository),
     cards: ReadOnlyCardRepository(memory.cards),
+    reserve: ReadOnlyReserveRepository(memory.reserve),
   );
 }
 
@@ -44,18 +51,29 @@ void main() {
       'expense edit': (g) => g.months.updateExpense(1, fixed('Luz', '90,00')),
       'expense removal': (g) => g.months.deleteExpense(1),
       'month close': (g) async => g.months.applyClose(
-        planOf(PrepareClose(g.memory.clock.call)(await g.months.openMonth())),
+        planOf(
+          PrepareClose(g.memory.clock.call)(
+            await g.months.openMonth(),
+            reserve: await g.memory.reserveNow(),
+          ),
+        ),
       ),
       'new card': (g) =>
           g.cards.addCard(name: 'Verde', color: CardColor(0x00A000)),
       'card edit': (g) =>
           g.cards.updateCard(1, name: 'Verde', color: CardColor(0x00A000)),
       'card archive': (g) => g.cards.archiveCard(1),
+      'Reserva': (g) => g.reserve.setReserve(brl('2.000,00')),
     };
     for (final MapEntry(key: change, value: write) in writes.entries) {
       test(change, () async {
-        final guarded = await guardedData([seedRent, seedCards]);
+        final guarded = await guardedData([
+          seedRent,
+          seedCards,
+          seedReserve(brl('300,00')),
+        ]);
         final before = await guarded.memory.repository.snapshot();
+        final reserveBefore = await guarded.memory.reserveNow();
 
         await expectLater(write(guarded), throwsA(isA<ReadOnlyException>()));
 
@@ -66,41 +84,58 @@ void main() {
           describeChanges(after.changeLog),
           describeChanges(before.changeLog),
         );
+        expect(await guarded.memory.reserveNow(), reserveBefore);
       });
     }
   });
 
   group('every read shows what is stored', () {
     final reads = <String, Read>{
-      'open month': (months, _) async => (await months.openMonth()).reference,
-      'open month stream': (months, _) async =>
+      'open month': (months, _, _) async =>
+          (await months.openMonth()).reference,
+      'open month stream': (months, _, _) async =>
           (await months.watchOpenMonth().first).reference,
-      'month by id': (months, _) async =>
+      'month by id': (months, _, _) async =>
           (await months.watchMonth(1).first).reference,
-      'closed months': (months, _) async => [
+      'closed months': (months, _, _) async => [
         for (final month in await months.watchClosedMonths().first)
           month.reference,
       ],
-      'latest closed reference': (months, _) => months.latestClosedReference(),
-      'used names': (months, _) => months.usedNames(ExpenseCategory.fixed),
-      'backup snapshot': (months, _) async =>
+      'latest closed reference': (months, _, _) =>
+          months.latestClosedReference(),
+      'used names': (months, _, _) => months.usedNames(ExpenseCategory.fixed),
+      'backup snapshot': (months, _, _) async =>
           describeMonths(await months.snapshot()),
-      'cards': (_, cards) async => [
+      'cards': (_, cards, _) async => [
         for (final card in await cards.cards()) card.name,
       ],
-      'cards stream': (_, cards) async => [
+      'cards stream': (_, cards, _) async => [
         for (final card in await cards.watchCards().first) card.name,
       ],
+      'Reserva': (_, _, reserve) => reserve.watchReserve().first,
     };
     for (final MapEntry(key: read, value: readOf) in reads.entries) {
       test(read, () async {
-        final guarded = await guardedData([seedRent, seedCards, closeNovember]);
+        final guarded = await guardedData([
+          seedRent,
+          seedCards,
+          seedReserve(brl('300,00')),
+          closeNovember,
+        ]);
 
-        final shown = await readOf(guarded.months, guarded.cards);
+        final shown = await readOf(
+          guarded.months,
+          guarded.cards,
+          guarded.reserve,
+        );
 
         expect(
           shown,
-          await readOf(guarded.memory.repository, guarded.memory.cards),
+          await readOf(
+            guarded.memory.repository,
+            guarded.memory.cards,
+            guarded.memory.reserve,
+          ),
         );
       });
     }
