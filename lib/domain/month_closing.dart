@@ -8,6 +8,7 @@ import 'package:offmoney/domain/month.dart';
 import 'package:offmoney/domain/month_summary.dart';
 import 'package:offmoney/domain/reference_month.dart';
 import 'package:offmoney/domain/reference_window.dart';
+import 'package:offmoney/domain/reserve_rules.dart';
 
 enum CloseError {
   monthNotOpen,
@@ -16,6 +17,8 @@ enum CloseError {
   referenceNotAfterClosing,
   referenceTooFarAhead,
   newIncomeOutOfRange,
+  reserveInsufficient,
+  reserveAboveMax,
 }
 
 final class InstallmentStep {
@@ -33,6 +36,8 @@ final class ClosePlan {
     required this.newReference,
     required this.newIncome,
     required this.incomeKept,
+    required this.reserveBefore,
+    required this.reserveAfter,
     required this.keptFixed,
     required this.advancing,
     required this.finishing,
@@ -45,6 +50,8 @@ final class ClosePlan {
   final ReferenceMonth newReference;
   final Money newIncome;
   final bool incomeKept;
+  final Money reserveBefore;
+  final Money reserveAfter;
   final List<ExpenseEntry> keptFixed;
   final List<InstallmentStep> advancing;
   final List<InstallmentExpense> finishing;
@@ -85,10 +92,13 @@ abstract final class MonthClosing {
     required Month month,
     required ReferenceMonth newReference,
     required Money? newIncome,
+    required Money reserve,
     required CalendarDate today,
   }) {
     final invalidEntries = _invalidEntries(month, today);
     final income = month.income;
+    final balance = month.summary.balance;
+    final reserveAfter = balance == null ? null : reserve + balance;
     final window = ReferenceWindow.after(month.reference, today: today);
     final errors = {
       if (!month.isOpen) CloseError.monthNotOpen,
@@ -99,12 +109,23 @@ abstract final class MonthClosing {
       if (newReference.isAfter(window.last)) CloseError.referenceTooFarAhead,
       if (newIncome != null && !IncomeRules.accepts(newIncome))
         CloseError.newIncomeOutOfRange,
+      if (reserveAfter != null && !ReserveRules.accepts(reserveAfter))
+        reserveAfter.isNegative
+            ? CloseError.reserveInsufficient
+            : CloseError.reserveAboveMax,
     };
-    if (errors.isNotEmpty || income == null) {
+    if (errors.isNotEmpty || income == null || reserveAfter == null) {
       return CloseRejected(errors: errors, invalidEntries: invalidEntries);
     }
     return ClosePlanned(
-      _buildPlan(month, newReference, newIncome ?? income, newIncome == null),
+      _buildPlan(
+        month,
+        newReference: newReference,
+        newIncome: newIncome ?? income,
+        incomeKept: newIncome == null,
+        reserveBefore: reserve,
+        reserveAfter: reserveAfter,
+      ),
     );
   }
 
@@ -125,11 +146,13 @@ abstract final class MonthClosing {
   }
 
   static ClosePlan _buildPlan(
-    Month month,
-    ReferenceMonth newReference,
-    Money newIncome,
-    bool incomeKept,
-  ) {
+    Month month, {
+    required ReferenceMonth newReference,
+    required Money newIncome,
+    required bool incomeKept,
+    required Money reserveBefore,
+    required Money reserveAfter,
+  }) {
     final keptFixed = <ExpenseEntry>[];
     final advancing = <InstallmentStep>[];
     final finishing = <InstallmentExpense>[];
@@ -155,6 +178,8 @@ abstract final class MonthClosing {
       newReference: newReference,
       newIncome: newIncome,
       incomeKept: incomeKept,
+      reserveBefore: reserveBefore,
+      reserveAfter: reserveAfter,
       keptFixed: keptFixed,
       advancing: advancing,
       finishing: finishing,

@@ -9,6 +9,7 @@ import 'package:offmoney/application/month_repository.dart';
 import 'package:offmoney/data/card_rows.dart';
 import 'package:offmoney/data/change_log_writer.dart';
 import 'package:offmoney/data/offmoney_database.dart';
+import 'package:offmoney/data/reserve_rows.dart';
 import 'package:offmoney/domain/calendar_date.dart';
 import 'package:offmoney/domain/expense.dart';
 import 'package:offmoney/domain/expense_entry.dart';
@@ -247,6 +248,14 @@ final class DriftMonthRepository implements MonthRepository {
       MonthsCompanion(status: Value(_closed), closedAt: Value(now)),
     );
     if (closed != 1) throw CloseConflictException(plan.closingMonthId);
+    final reserveWritten = await ReserveRows.replace(
+      _db,
+      from: plan.reserveBefore,
+      to: plan.reserveAfter,
+    );
+    if (reserveWritten != 1) {
+      throw ReserveConflictException(plan.closingMonthId);
+    }
     final newMonthId = await _db
         .into(_db.months)
         .insert(
@@ -277,6 +286,8 @@ final class DriftMonthRepository implements MonthRepository {
         'installmentsAdvanced': plan.advancing.length,
         'installmentsFinished': plan.finishing.length,
         'variablesCleared': plan.clearedVariables.length,
+        'reserveBeforeCents': plan.reserveBefore.cents,
+        'reserveAfterCents': plan.reserveAfter.cents,
       }),
     );
   });
@@ -292,6 +303,7 @@ final class DriftMonthRepository implements MonthRepository {
       cards: [for (final row in cards) CardRows.toCard(row)],
       months: months,
       changeLog: [for (final row in log) _changeLogEntryOf(row)],
+      reserve: await ReserveRows.read(_db),
     );
   });
 
@@ -319,7 +331,11 @@ final class DriftMonthRepository implements MonthRepository {
         ])
         ..insertAll(_db.changeLog, [
           for (final entry in snapshot.changeLog) _changeLogInsertOf(entry),
-        ]);
+        ])
+        ..update(
+          _db.reserves,
+          ReservesCompanion(amountCents: Value(snapshot.reserve.cents)),
+        );
     });
     await _log(
       ChangeAction.backupImported,
@@ -329,6 +345,7 @@ final class DriftMonthRepository implements MonthRepository {
         'months': snapshot.months.length,
         'cards': snapshot.cards.length,
         'changeLogEntries': snapshot.changeLog.length,
+        'reserveCents': snapshot.reserve.cents,
       }),
     );
   });

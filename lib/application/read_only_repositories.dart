@@ -1,6 +1,7 @@
 import 'package:offmoney/application/backup/backup_snapshot.dart';
 import 'package:offmoney/application/card_repository.dart';
 import 'package:offmoney/application/month_repository.dart';
+import 'package:offmoney/application/reserve_repository.dart';
 import 'package:offmoney/domain/card_color.dart';
 import 'package:offmoney/domain/expense.dart';
 import 'package:offmoney/domain/money.dart';
@@ -96,6 +97,18 @@ final class ReadOnlyCardRepository implements CardRepository {
 
   @override
   Future<void> archiveCard(int id) => _refuse();
+}
+
+final class ReadOnlyReserveRepository implements ReserveRepository {
+  const ReadOnlyReserveRepository(this._reserve);
+
+  final ReserveRepository _reserve;
+
+  @override
+  Stream<Money> watchReserve() => _reserve.watchReserve();
+
+  @override
+  Future<void> setReserve(Money reserve) => _refuse();
 }
 
 Future<void> _refuse() => Future.error(const ReadOnlyException());

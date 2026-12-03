@@ -8,6 +8,8 @@ import 'package:offmoney/domain/month_closing.dart';
 import 'package:offmoney/domain/reference_month.dart';
 import 'package:offmoney/presentation/l10n/generated/app_localizations.dart';
 import 'package:offmoney/presentation/providers.dart';
+import 'package:offmoney/presentation/reserve/reserve_dialog.dart';
+import 'package:offmoney/presentation/shared/action_row.dart';
 import 'package:offmoney/presentation/shared/failure.dart';
 import 'package:offmoney/presentation/shared/formatters.dart';
 import 'package:offmoney/presentation/shared/grouped_section.dart';
@@ -17,6 +19,8 @@ import 'package:offmoney/presentation/shared/money_input.dart';
 import 'package:offmoney/presentation/shared/navigation.dart';
 import 'package:offmoney/presentation/shared/reference_picker.dart';
 import 'package:offmoney/presentation/theme/metrics.dart';
+
+typedef _Closing = ({Month month, Money reserve});
 
 class CloseMonthScreen extends ConsumerStatefulWidget {
   const CloseMonthScreen({super.key});
@@ -28,15 +32,17 @@ class CloseMonthScreen extends ConsumerStatefulWidget {
 class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
   final _income = TextEditingController();
   ReferenceMonth? _newReference;
-  Month? _closingMonth;
+  _Closing? _closingSnapshot;
 
   static const Set<CloseError> _blockingErrors = {
     CloseError.monthNotOpen,
     CloseError.incomeMissing,
     CloseError.invalidExpenses,
+    CloseError.reserveInsufficient,
+    CloseError.reserveAboveMax,
   };
 
-  bool get _closing => _closingMonth != null;
+  bool get _closing => _closingSnapshot != null;
 
   @override
   void dispose() {
@@ -44,8 +50,9 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
     super.dispose();
   }
 
-  CloseOutcome _outcome(PrepareClose prepare, Month month) => prepare(
-    month,
+  CloseOutcome _outcome(PrepareClose prepare, _Closing closing) => prepare(
+    closing.month,
+    reserve: closing.reserve,
     newReference: _newReference,
     newIncome: parseMoneyInput(_income.text),
   );
@@ -65,19 +72,19 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
     if (picked != null && mounted) setState(() => _newReference = picked);
   }
 
-  Future<void> _confirm(Month month) async {
-    final plan = switch (_outcome(ref.read(prepareCloseProvider), month)) {
+  Future<void> _confirm(_Closing closing) async {
+    final plan = switch (_outcome(ref.read(prepareCloseProvider), closing)) {
       ClosePlanned(:final plan) => plan,
       CloseRejected() => null,
     };
     if (plan == null || _closing) return;
-    setState(() => _closingMonth = month);
+    setState(() => _closingSnapshot = closing);
     final closed = await _monthClosed(plan);
     if (!mounted) return;
     if (closed) {
       popIfCurrent(context);
     } else {
-      setState(() => _closingMonth = null);
+      setState(() => _closingSnapshot = null);
     }
   }
 
@@ -99,36 +106,52 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final watched = ref.watch(openMonthProvider).valueOrNull;
+    final watched = _loaded(
+      ref.watch(openMonthProvider).valueOrNull,
+      ref.watch(reserveProvider).valueOrNull,
+    );
     final prepare = ref.watch(prepareCloseProvider);
-    final month = _closingMonth ?? watched;
+    final closing = _closingSnapshot ?? watched;
     return PopScope(
       canPop: !_closing,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            month == null
+            closing == null
                 ? l10n.closeMonth
-                : l10n.closeTitle(formatReference(month.reference, l10n)),
+                : l10n.closeTitle(
+                    formatReference(closing.month.reference, l10n),
+                  ),
           ),
         ),
-        body: month == null
+        body: closing == null
             ? const Center(child: CircularProgressIndicator())
-            : switch (_outcome(prepare, month)) {
+            : switch (_outcome(prepare, closing)) {
                 final CloseRejected rejection
                     when rejection.errors.any(_blockingErrors.contains) =>
-                  _blocked(month, rejection, l10n),
-                final outcome => _form(month, outcome, l10n),
+                  _blocked(closing, rejection, l10n),
+                final outcome => _form(closing, outcome, l10n),
               },
       ),
     );
   }
 
+  static _Closing? _loaded(Month? month, Money? reserve) =>
+      month == null || reserve == null
+      ? null
+      : (month: month, reserve: reserve);
+
   Widget _blocked(
-    Month month,
+    _Closing closing,
     CloseRejected rejection,
     AppLocalizations l10n,
   ) {
+    final (:month, :reserve) = closing;
+    final balance = formatMoney(month.summary.balance ?? Money.zero);
+    final insufficient = rejection.errors.contains(
+      CloseError.reserveInsufficient,
+    );
+    final aboveMax = rejection.errors.contains(CloseError.reserveAboveMax);
     final problemIcon = Icon(
       Icons.error_outline_rounded,
       color: Theme.of(context).colorScheme.error,
@@ -152,13 +175,46 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
                     ].join(l10n.listSeparator),
                   ),
                 ),
+            if (insufficient)
+              ListTile(
+                leading: problemIcon,
+                title: Text(l10n.closeReserveInsufficient),
+                subtitle: Text(
+                  l10n.closeReserveInsufficientDetail(
+                    balance,
+                    formatMoney(reserve),
+                  ),
+                ),
+              ),
+            if (aboveMax)
+              ListTile(
+                leading: problemIcon,
+                title: Text(l10n.closeReserveAboveMax),
+                subtitle: Text(
+                  l10n.closeReserveAboveMaxDetail(
+                    formatMoney(reserve),
+                    balance,
+                    formatMoney(Money.max),
+                  ),
+                ),
+              ),
           ],
         ),
+        if (insufficient || aboveMax)
+          GroupedSection(
+            children: [
+              ActionRow(
+                label: l10n.editReserve,
+                onTap: () => editReserve(context, current: reserve),
+              ),
+            ],
+          ),
       ],
     );
   }
 
-  Widget _form(Month month, CloseOutcome outcome, AppLocalizations l10n) {
+  Widget _form(_Closing closing, CloseOutcome outcome, AppLocalizations l10n) {
+    final month = closing.month;
     final scheme = Theme.of(context).colorScheme;
     final plan = switch (outcome) {
       ClosePlanned(:final plan) => plan,
@@ -210,12 +266,16 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
             ),
           ],
         ),
-        if (plan != null) ..._preview(month, plan, l10n),
+        if (plan != null) ..._preview(closing, plan, l10n),
       ],
     );
   }
 
-  List<Widget> _preview(Month month, ClosePlan plan, AppLocalizations l10n) {
+  List<Widget> _preview(
+    _Closing closing,
+    ClosePlan plan,
+    AppLocalizations l10n,
+  ) {
     final summary = plan.closingSummary;
     return [
       GroupedSection(
@@ -264,6 +324,7 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
             l10n.closeClosingBalance,
             formatMoney(summary.balance ?? Money.zero),
           ),
+          _reserveLine(plan, l10n),
         ],
       ),
       Padding(
@@ -274,7 +335,7 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
           Metrics.sectionGap,
         ),
         child: FilledButton(
-          onPressed: _closing ? null : () => _confirm(month),
+          onPressed: _closing ? null : () => _confirm(closing),
           child: Text(l10n.closeMonth),
         ),
       ),
@@ -283,4 +344,26 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
 
   Widget _line(String title, String value) =>
       ListTile(title: Text(title), trailing: Text(value));
+
+  Widget _reserveLine(ClosePlan plan, AppLocalizations l10n) => ListTile(
+    title: Row(
+      children: [
+        Text(l10n.reserveTitle),
+        const SizedBox(width: Metrics.inset),
+        Expanded(
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: Metrics.inlineGap,
+            children: [
+              Text(
+                l10n.closeReserveFrom(formatMoney(plan.reserveBefore)),
+                textAlign: TextAlign.end,
+              ),
+              Text(formatMoney(plan.reserveAfter), textAlign: TextAlign.end),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }

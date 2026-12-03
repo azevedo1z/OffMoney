@@ -141,12 +141,14 @@ final class PrepareClose {
 
   CloseOutcome call(
     Month month, {
+    required Money reserve,
     ReferenceMonth? newReference,
     Money? newIncome,
   }) => MonthClosing.plan(
     month: month,
     newReference: newReference ?? defaultReference(month),
     newIncome: newIncome,
+    reserve: reserve,
     today: todayFrom(_clock),
   );
 }

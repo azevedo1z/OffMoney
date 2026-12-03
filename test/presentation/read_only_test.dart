@@ -39,11 +39,14 @@ void main() {
     overrides: readOnly,
   );
 
-  testApp('the menu keeps only backup, theme and about', (app) async {
+  testApp('the menu keeps only Reserva, backup, theme and about', (
+    app,
+  ) async {
     await app.tap(find.byIcon(Icons.more_horiz_rounded));
 
     expect(find.text('Alterar mês de referência'), findsNothing);
     expect(find.text('Gerenciar cartões'), findsNothing);
+    expect(find.text('Reserva'), findsOneWidget);
     expect(find.text('Exportar backup'), findsOneWidget);
     expect(find.text('Importar backup'), findsOneWidget);
     expect(find.text('Tema'), findsOneWidget);

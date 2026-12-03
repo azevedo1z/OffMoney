@@ -31,7 +31,11 @@ Future<Widget> start(
   bool readOnly = false,
 }) async => (await tester.runAsync(
   () => startApp(
-    openRepositories: () => (months: memory.repository, cards: memory.cards),
+    openRepositories: () => (
+      months: memory.repository,
+      cards: memory.cards,
+      reserve: memory.reserve,
+    ),
     openThemeModeStore: openThemeModeStore,
     clock: memory.clock.call,
     readOnly: readOnly,
@@ -112,6 +116,10 @@ void main() {
       expect(
         container.read(cardRepositoryProvider),
         isA<ReadOnlyCardRepository>(),
+      );
+      expect(
+        container.read(reserveRepositoryProvider),
+        isA<ReadOnlyReserveRepository>(),
       );
       await dispose(tester);
     },

@@ -191,5 +191,19 @@
   "importReasonCards": "cartões inválidos",
   "importReasonTimeline": "sequência de meses inválida",
   "importReasonExpenses": "gastos inválidos",
-  "importReasonChangeLog": "histórico de alterações inválido"
+  "importReasonChangeLog": "histórico de alterações inválido",
+  "reserveTitle": "Reserva",
+  "reserveCaption": "Valor guardado",
+  "reserveEdit": "Editar valor",
+  "reserveExplanation": "No fechamento, o saldo final do mês é somado à Reserva; um saldo negativo é descontado. Se for maior que a Reserva, o mês não fecha.",
+  "reserveRequired": "Informe o valor da Reserva",
+  "editReserve": "Editar Reserva",
+  "closeReserveFrom": "{amount} →",
+  "@closeReserveFrom": {"placeholders": {"amount": {"type": "String"}}},
+  "closeReserveInsufficient": "Saldo negativo maior que a Reserva",
+  "closeReserveInsufficientDetail": "Saldo final {balance}, Reserva {reserve}. Aumente a Reserva ou a Entrada, ou reduza os gastos.",
+  "@closeReserveInsufficientDetail": {"placeholders": {"balance": {"type": "String"}, "reserve": {"type": "String"}}},
+  "closeReserveAboveMax": "A Reserva passaria do limite",
+  "closeReserveAboveMaxDetail": "Reserva {reserve} mais o saldo final {balance} passa de {max}.",
+  "@closeReserveAboveMaxDetail": {"placeholders": {"reserve": {"type": "String"}, "balance": {"type": "String"}, "max": {"type": "String"}}}
 }

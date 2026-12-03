@@ -17,6 +17,7 @@ import 'package:offmoney/domain/month_timeline.dart';
 import 'package:offmoney/domain/names.dart';
 import 'package:offmoney/domain/payment_card.dart';
 import 'package:offmoney/domain/reference_month.dart';
+import 'package:offmoney/domain/reserve_rules.dart';
 
 enum BackupProblem {
   notOffMoneyBackup,
@@ -59,8 +60,9 @@ typedef _CardIdReader = int? Function(_Fields expense);
 
 abstract final class BackupCodec {
   static const format = 'gemify-backup';
-  static const version = 2;
+  static const version = 3;
   static const _versionWithoutCards = 1;
+  static const _versionWithoutReserve = 2;
   static const _maxRecordId = 0x7FFFFFFF;
   static const _byteOrderMark = '\uFEFF';
 
@@ -71,6 +73,7 @@ abstract final class BackupCodec {
     'format': format,
     'version': version,
     'exportedAt': exportedAt.toUtc().toIso8601String(),
+    'reserveCents': snapshot.reserve.cents,
     'cards': [for (final card in snapshot.cards) CardJson.encode(card)],
     'months': [for (final month in snapshot.months) _encodeMonth(month)],
     'changeLog': [
@@ -90,12 +93,21 @@ abstract final class BackupCodec {
           today,
           cards: const [],
           cardIdOf: _noCardId,
+          reserve: Money.zero,
+        ),
+        _versionWithoutReserve => _read(
+          root,
+          today,
+          cards: _decodeCards(root),
+          cardIdOf: _storedCardId,
+          reserve: Money.zero,
         ),
         version => _read(
           root,
           today,
-          cards: [for (final item in root.list('cards')) _decodeCard(item)],
+          cards: _decodeCards(root),
           cardIdOf: _storedCardId,
+          reserve: Money(root.required('reserveCents')),
         ),
         _ => const BackupRejected(BackupProblem.unknownVersion),
       };
@@ -109,6 +121,7 @@ abstract final class BackupCodec {
     CalendarDate today, {
     required List<_CardDraft> cards,
     required _CardIdReader cardIdOf,
+    required Money reserve,
   }) => _validate(
     cards: cards,
     months: [
@@ -117,8 +130,13 @@ abstract final class BackupCodec {
     changeLog: [
       for (final item in root.list('changeLog')) _decodeChange(item),
     ],
+    reserve: reserve,
     today: today,
   );
+
+  static List<_CardDraft> _decodeCards(_Fields root) => [
+    for (final item in root.list('cards')) _decodeCard(item),
+  ];
 
   static int? _noCardId(_Fields expense) => null;
 
@@ -132,6 +150,7 @@ abstract final class BackupCodec {
     required List<_CardDraft> cards,
     required List<Month> months,
     required List<ChangeLogEntry> changeLog,
+    required Money reserve,
     required CalendarDate today,
   }) {
     final entries = [for (final month in months) ...month.entries];
@@ -139,7 +158,8 @@ abstract final class BackupCodec {
         !_validIds([for (final month in months) month.id]) ||
         !_validIds([for (final entry in entries) entry.id]) ||
         !_validIds([for (final entry in changeLog) entry.id]) ||
-        months.any((month) => !_incomeAccepted(month.income))) {
+        months.any((month) => !_incomeAccepted(month.income)) ||
+        !ReserveRules.accepts(reserve)) {
       return const BackupRejected(BackupProblem.invalidStructure);
     }
     final validCards = _validCards(cards);
@@ -176,7 +196,12 @@ abstract final class BackupCodec {
       return const BackupRejected(BackupProblem.invalidChangeLog);
     }
     return BackupAccepted(
-      BackupSnapshot(cards: validCards, months: months, changeLog: changeLog),
+      BackupSnapshot(
+        cards: validCards,
+        months: months,
+        changeLog: changeLog,
+        reserve: reserve,
+      ),
     );
   }
 

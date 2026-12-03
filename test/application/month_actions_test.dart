@@ -169,6 +169,7 @@ void main() {
       await SetIncome(memory.repository)(brl('1,00'));
       final outcome = PrepareClose(memory.clock.call)(
         await memory.repository.openMonth(),
+        reserve: await memory.reserveNow(),
       );
       await ConfirmClose(memory.repository)(planOf(outcome));
     }
@@ -230,6 +231,7 @@ void main() {
 
       final outcome = PrepareClose(memory.clock.call)(
         await memory.repository.openMonth(),
+        reserve: await memory.reserveNow(),
       );
 
       final plan = planOf(outcome);
@@ -238,6 +240,21 @@ void main() {
       expect(plan.incomeKept, isTrue);
     },
   );
+
+  test('PrepareClose plans the Reserva after the close', () async {
+    await SetIncome(memory.repository)(brl('4.800,00'));
+    await memory.repository.addExpense(fixed('Condomínio', '750,00'));
+
+    final plan = planOf(
+      PrepareClose(memory.clock.call)(
+        await memory.repository.openMonth(),
+        reserve: brl('1.000,00'),
+      ),
+    );
+
+    expect(plan.reserveBefore, brl('1.000,00'));
+    expect(plan.reserveAfter, brl('5.050,00'));
+  });
 
   test('PrepareClose offers the months after the closing one', () async {
     final window = PrepareClose(memory.clock.call).window(
