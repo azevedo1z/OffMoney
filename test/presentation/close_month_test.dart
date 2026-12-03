@@ -222,6 +222,49 @@ void main() {
     );
 
     testApp(
+      'every preview row stays whole with a large font on a phone',
+      (app) async {
+        await openClose(app);
+        final errors = <FlutterErrorDetails>[];
+        final reportError = FlutterError.onError;
+        FlutterError.onError = errors.add;
+
+        await app.usePhoneScreen();
+        app.tester.view.physicalSize = const Size(1080, 7200);
+        app.tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(
+          app.tester.platformDispatcher.clearTextScaleFactorTestValue,
+        );
+        await app.settle();
+        FlutterError.onError = reportError;
+
+        expect([for (final error in errors) error.exception], isEmpty);
+        expect(find.text('Geladeira duas portas'), findsOneWidget);
+        for (final tile in find.byType(ListTile).evaluate()) {
+          final bounds = app.tester.getRect(find.byWidget(tile.widget));
+          for (final text
+              in find
+                  .descendant(
+                    of: find.byWidget(tile.widget),
+                    matching: find.byType(Text),
+                  )
+                  .evaluate()) {
+            final rect = app.tester.getRect(find.byWidget(text.widget));
+            expect(rect.left, greaterThanOrEqualTo(bounds.left));
+            expect(rect.right, lessThanOrEqualTo(bounds.right));
+          }
+        }
+      },
+      seed: (memory) async {
+        await seedSampleMonth(memory);
+        await memory.repository.addExpense(
+          installment('Geladeira duas portas', '12.345,67', 9, 10),
+        );
+        await memory.reserve.setReserve(brl('100.000,00'));
+      },
+    );
+
+    testApp(
       'confirming moves the balance into the Reserva',
       (app) async {
         await openClose(app);

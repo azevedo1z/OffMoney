@@ -342,8 +342,20 @@ class _CloseMonthScreenState extends ConsumerState<CloseMonthScreen> {
     ];
   }
 
-  Widget _line(String title, String value) =>
-      ListTile(title: Text(title), trailing: Text(value));
+  Widget _line(String title, String value) => ListTile(
+    title: LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Expanded(child: Text(title)),
+          const SizedBox(width: Metrics.inset),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+            child: Text(value, textAlign: TextAlign.end),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _reserveLine(ClosePlan plan, AppLocalizations l10n) => ListTile(
     title: Row(
