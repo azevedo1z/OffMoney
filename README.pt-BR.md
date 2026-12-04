@@ -207,7 +207,7 @@ Desenvolvimento inicial (`0.x`), a caminho do Google Play. O esquema do banco e 
 
 ## Privacidade
 
-O OffMoney não tem conta, nem analytics, nem acesso à rede nos builds de release. Veja a [política de privacidade](PRIVACY_POLICY.md) (em inglês). Para relatar um problema de segurança, veja a [política de segurança](SECURITY.md) (em inglês).
+O OffMoney não tem conta, nem analytics, nem acesso à rede nos builds de release. Veja a [política de privacidade](https://github.com/azevedo1z/Maku/blob/master/privacy-policies/offmoney.md) (em inglês). Para relatar um problema de segurança, veja a [política de segurança](SECURITY.md) (em inglês).
 
 ## Licença
 

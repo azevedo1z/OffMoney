@@ -209,7 +209,7 @@ Early development (`0.x`), heading to Google Play. The database schema and the b
 
 ## Privacy
 
-OffMoney has no account, no analytics and no network access in release builds. See the [privacy policy](PRIVACY_POLICY.md). To report a security issue, see the [security policy](SECURITY.md).
+OffMoney has no account, no analytics and no network access in release builds. See the [privacy policy](https://github.com/azevedo1z/Maku/blob/master/privacy-policies/offmoney.md). To report a security issue, see the [security policy](SECURITY.md).
 
 ## License
 
